@@ -1,0 +1,6 @@
+{
+  "name": "security-review",
+  "version": "1.0.0",
+  "description": "Lightweight single-file pre-launch security review Skill (/security-review) for coding agents.",
+  "skills": "./skills"
+}

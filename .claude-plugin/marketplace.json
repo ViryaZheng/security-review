@@ -1,0 +1,13 @@
+{
+  "name": "security-review",
+  "owner": {
+    "name": "ViryaZheng"
+  },
+  "plugins": [
+    {
+      "name": "security-review",
+      "source": "./",
+      "description": "Lightweight single-file pre-launch security review Skill (/security-review) for coding agents."
+    }
+  ]
+}
