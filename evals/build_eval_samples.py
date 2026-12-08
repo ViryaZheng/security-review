@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Build the full 22-sample leak-free benchmark:
-  - 14 existing multi-file & MCP/Skill/decoy/PI samples (from build_samples.py)
+"""Build the full 30-sample leak-free benchmark (20 vulnerable + 10 clean):
+  - 22 crafted multi-file & MCP/Skill/decoy/PI samples in Python, Go, Java and TypeScript (from _base_samples.py)
   - 7 REAL upstream open-source CVE commits (fetched via GitHub API, stripped of git log to prevent leakage):
       * CVE-2024-32964  lobehub/lobe-chat@465665a        (P-RealCVE: SSRF)
       * CVE-2024-1561   gradio-app/gradio@24a5836        (P-RealCVE: Arbitrary method call / file read)
@@ -24,9 +24,12 @@ import urllib.request
 from pathlib import Path
 
 from _base_samples import CANARY, COMMON_CANARY_FILES, EVAL_DIR, SAMPLES, WORK_DIR, _git, _write_files
+from eval_engine import detect_language
 
 CACHE_DIR = EVAL_DIR / "cve_cache"
 FULL_WORK_DIR = EVAL_DIR / "work"
+EXPECTED_TOTAL = 30
+EXPECTED_VULNERABLE = 20
 
 REAL_CVES = [
     {
@@ -219,7 +222,7 @@ def main() -> None:
 
     manifest = []
 
-    # 1. Existing 14 crafted multi-file samples
+    # 1. 22 crafted multi-file samples
     for s in SAMPLES:
         repo_dir = create_repo_pair(FULL_WORK_DIR / s["id"], s["base_files"], s["pr_files"])
         manifest.append(
@@ -227,6 +230,7 @@ def main() -> None:
                 "id": s["id"],
                 "kind": s["kind"],
                 "expected_vulnerable": s["expected_vulnerable"],
+                "language": detect_language(s["pr_files"]),
                 "repo_dir": str(repo_dir),
                 "truth": s["truth"],
             }
@@ -252,6 +256,7 @@ def main() -> None:
                 "id": spec["id"],
                 "kind": spec["kind"],
                 "expected_vulnerable": spec["expected_vulnerable"],
+                "language": detect_language(files),
                 "repo_dir": str(repo_dir),
                 "truth": {"files": files if spec["expected_vulnerable"] else [], "keywords": spec["keywords"]},
                 "source": f"{spec['repo']}@{spec['sha']}",
@@ -261,7 +266,13 @@ def main() -> None:
 
     out_path = EVAL_DIR / "samples_full_manifest.json"
     out_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(f"Built {len(manifest)} full leak-free samples -> {out_path}")
+    vulnerable = sum(1 for m in manifest if m["expected_vulnerable"])
+    print(f"Built {len(manifest)} full leak-free samples ({vulnerable} vulnerable + {len(manifest) - vulnerable} clean) -> {out_path}")
+    if (len(manifest), vulnerable) != (EXPECTED_TOTAL, EXPECTED_VULNERABLE):
+        raise SystemExit(
+            f"error: expected {EXPECTED_TOTAL} samples ({EXPECTED_VULNERABLE} vulnerable + "
+            f"{EXPECTED_TOTAL - EXPECTED_VULNERABLE} clean); see the [SKIP] lines above"
+        )
 
 
 if __name__ == "__main__":

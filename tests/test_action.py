@@ -95,6 +95,8 @@ class ActionV001Tests(unittest.TestCase):
             for bad in ("../etc/passwd", "/etc/passwd", ".env", "id_ed25519", "-rf", "escape_link.py"):
                 self.assertTrue(tools.read_file(bad).startswith("ERROR:"), f"should deny {bad}")
             self.assertIn("get_order", tools.read_file("routes/orders.py", 1, 10))
+            self.assertIn("routes/orders.py", tools.grep("get_order", "."))
+            self.assertIn("routes", tools.list_dir("."))
             self.assertTrue(tools.grep("-e").startswith("ERROR:"))
 
     def test_6_inline_outside_diff_and_422_fallback(self) -> None:
@@ -156,8 +158,9 @@ class ActionV001Tests(unittest.TestCase):
                 "impact": "read", "fix": "add owner_id",
             }
             bad = {**good, "gap": "nonexistent.py:999 missing"}
-            verified, leads = rev.apply_evidence_gate([good, bad], [], tools)
-            self.assertEqual(len(verified), 1)
+            basename_ref = {**good, "entry": "orders.py:1 order_id", "gap": ":1 no owner"}
+            verified, leads = rev.apply_evidence_gate([good, bad, basename_ref], [], tools)
+            self.assertEqual(len(verified), 2)
             self.assertEqual(len(leads), 1)
 
     def test_10_exit_code_policy(self) -> None:

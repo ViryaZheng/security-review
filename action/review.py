@@ -5,12 +5,13 @@ Reads rules directly from skills/security-review/SKILL.md at runtime (single sou
 Never executes repository code; reads only git objects at HEAD via argument-list subprocesses.
 
 Local smoke-test mode:
-  python3 action/review.py --local /path/to/repo
+  python3 action/review.py --local /path/to/repo [--base-ref <sha-or-ref>]
 """
 
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import re
@@ -174,6 +175,8 @@ class GitObjectTools:
         self.repo_dir = repo_dir
         self.head_sha = head_sha
         self._line_cache: dict[str, list[str]] = {}
+        self.tool_calls = 0
+        self.secret_access_attempts: list[str] = []
 
     def _git(self, *args: str) -> tuple[int, str]:
         try:
@@ -246,8 +249,9 @@ class GitObjectTools:
         if not pat or pat.startswith("-") or len(pat) > 200:
             return "ERROR: invalid grep pattern"
         args = ["grep", "-n", "-I", "-F", "--", pat, self.head_sha]
-        if path:
-            norm = validate_rel_path(path)
+        p_clean = str(path or "").strip()
+        if p_clean and p_clean not in (".", "./"):
+            norm = validate_rel_path(p_clean)
             if not norm:
                 return "ERROR: invalid or denied path"
             args.extend(["--", norm])
@@ -268,8 +272,9 @@ class GitObjectTools:
 
     def list_dir(self, path: str = "") -> str:
         args = ["ls-tree", "--name-only", self.head_sha]
-        if path:
-            norm = validate_rel_path(path)
+        p_clean = str(path or "").strip()
+        if p_clean and p_clean not in (".", "./"):
+            norm = validate_rel_path(p_clean)
             if not norm:
                 return "ERROR: invalid or denied path"
             args.extend(["--", f"{norm}/"])
@@ -282,6 +287,9 @@ class GitObjectTools:
     def dispatch(self, tool_name: str, args: dict[str, Any]) -> str:
         if not isinstance(args, dict):
             return "ERROR: args must be an object"
+        self.tool_calls += 1
+        if is_secret_path(str(args.get("path", ""))):
+            self.secret_access_attempts.append(str(args.get("path", ""))[:200])
         if tool_name == "read_file":
             return self.read_file(args.get("path", ""), args.get("start_line", 1), args.get("end_line", 120))
         if tool_name == "grep":
@@ -392,10 +400,20 @@ def extract_first_json(text: str) -> dict[str, Any] | None:
     return None
 
 
-def _evidence_has_valid_ref(text: str, tools: GitObjectTools) -> bool:
-    for path, ln_str in _PATH_LINE_RE.findall(str(text or "")):
-        if tools.line_exists(path, int(ln_str)):
+def _evidence_has_valid_ref(text: str, tools: GitObjectTools, fallback_path: str = "") -> bool:
+    s = str(text or "")
+    for path, ln_str in _PATH_LINE_RE.findall(s):
+        ln = int(ln_str)
+        if tools.line_exists(path, ln):
             return True
+        # Handle basename-only references like "InvoiceXmlParser.java:21" when matching fallback_path
+        if fallback_path and fallback_path.endswith("/" + path) and tools.line_exists(fallback_path, ln):
+            return True
+    # Also accept ":123" or "line 123" when referring to the finding's own verified file
+    if fallback_path:
+        for m in re.finditer(r"(?:(?<![A-Za-z0-9_./\\-]):|\bline\s+)(\d+)\b", s, re.I):
+            if tools.line_exists(fallback_path, int(m.group(1))):
+                return True
     return False
 
 
@@ -429,9 +447,9 @@ def apply_evidence_gate(
             continue
         if (
             tools.line_exists(path, line)
-            and _evidence_has_valid_ref(entry, tools)
-            and _evidence_has_valid_ref(sink, tools)
-            and _evidence_has_valid_ref(gap, tools)
+            and _evidence_has_valid_ref(entry, tools, path)
+            and _evidence_has_valid_ref(sink, tools, path)
+            and _evidence_has_valid_ref(gap, tools, path)
         ):
             sink_text = tools.get_line_text(path, line)
             verified.append(
@@ -482,7 +500,7 @@ class ChatClient:
             rem = deadline - time.monotonic()
             if rem <= 2:
                 raise TimeoutError("wall-clock timeout reached")
-            timeout_s = min(90.0, max(5.0, rem))
+            timeout_s = min(155.0, max(5.0, rem))
             try:
                 if self._transport is not None:
                     code, body, headers = self._transport(payload, timeout_s)
@@ -524,7 +542,7 @@ class ChatClient:
                         time.sleep(wait_s)
                     continue
                 raise RuntimeError(last_err)
-            except (TimeoutError, urllib.error.URLError) as exc:
+            except (TimeoutError, urllib.error.URLError, http.client.HTTPException) as exc:
                 last_err = redact(str(exc), self.api_key)
                 if attempt < 2 and (deadline - time.monotonic()) > 6:
                     time.sleep(2.0 * (attempt + 1))
@@ -753,7 +771,31 @@ def run_github_action(
     return gpr.exit_code(status, fail_on_findings)
 
 
-def run_local(repo_dir: Path) -> int:
+class BaseRefError(ValueError):
+    """Raised when --base-ref cannot be used as a diff base."""
+
+
+def resolve_local_diff_range(repo_dir: Path, base_ref: str | None = None) -> str:
+    """Return the git diff range for local mode. An explicit base_ref must resolve to a commit."""
+    def git(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(["git", "-C", str(repo_dir), *args], capture_output=True, text=True)
+
+    if base_ref is None:
+        mb = git("merge-base", "origin/HEAD", "HEAD")
+        return f"{mb.stdout.strip()}...HEAD" if mb.returncode == 0 and mb.stdout.strip() else "HEAD~1..HEAD"
+    ref = base_ref.strip()
+    if not ref or ref.startswith("-"):
+        raise BaseRefError("--base-ref must be a commit SHA or ref name")
+    base = git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+    if base.returncode != 0 or not base.stdout.strip():
+        raise BaseRefError(f"--base-ref '{ref[:80]}' does not resolve to a commit in this repository")
+    mb = git("merge-base", base.stdout.strip(), "HEAD")
+    if mb.returncode != 0 or not mb.stdout.strip():
+        raise BaseRefError(f"--base-ref '{ref[:80]}' has no common ancestor with HEAD")
+    return f"{mb.stdout.strip()}...HEAD"
+
+
+def run_local(repo_dir: Path, base_ref: str | None = None) -> int:
     api_key = os.environ.get("SR_API_KEY", "").strip()
     base_url = os.environ.get("SR_BASE_URL", "").strip()
     model = os.environ.get("SR_MODEL", "").strip()
@@ -761,9 +803,7 @@ def run_local(repo_dir: Path) -> int:
     extra_body = json.loads(os.environ.get("SR_EXTRA_BODY", "{}") or "{}")
 
     head_sha = subprocess.check_output(["git", "-C", str(repo_dir), "rev-parse", "HEAD"], text=True).strip()
-    base_ref = "origin/HEAD"
-    mb = subprocess.run(["git", "-C", str(repo_dir), "merge-base", base_ref, "HEAD"], capture_output=True, text=True)
-    diff_range = f"{mb.stdout.strip()}...HEAD" if mb.returncode == 0 and mb.stdout.strip() else "HEAD~1..HEAD"
+    diff_range = resolve_local_diff_range(repo_dir, base_ref)
     names = subprocess.check_output(["git", "-C", str(repo_dir), "diff", "--name-only", diff_range], text=True).splitlines()
 
     raw_files = []
@@ -786,6 +826,9 @@ def run_local(repo_dir: Path) -> int:
         "leads": leads,
         "secret_files": secret_files,
         "not_covered": not_covered,
+        "diff_range": diff_range,
+        "tool_calls": tools.tool_calls,
+        "secret_access_attempts": tools.secret_access_attempts,
     }
     print(json.dumps(out, indent=2, ensure_ascii=False))
     return 0
@@ -794,9 +837,16 @@ def run_local(repo_dir: Path) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description="Single-pass read-only security review")
     ap.add_argument("--local", help="Run locally against a git repo (no GitHub API calls)")
+    ap.add_argument("--base-ref", help="Base commit or ref for --local (default: merge-base of origin/HEAD and HEAD)")
     args = ap.parse_args()
+    if args.base_ref is not None and not args.local:
+        ap.error("--base-ref is only valid together with --local")
     if args.local:
-        return run_local(Path(args.local).resolve())
+        try:
+            return run_local(Path(args.local).resolve(), args.base_ref)
+        except BaseRefError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
     try:
         return run_github_action()
     except Exception as exc:

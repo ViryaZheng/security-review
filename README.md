@@ -1,10 +1,10 @@
-# `/security-review` (`v0.0.1`)
+# `/security-review` (`v0.0.2`)
 
 Lightweight, read-only pre-launch security review for coding agents and GitHub Pull Requests — **single rule source, zero third-party dependencies**.
 
 - **Local Skill (`skills/security-review/SKILL.md`)**: 1 command, 1 Markdown file (110 lines), read-only diff/path audit with optional one-click minimal fix.
 - **PR GitHub Action (`action.yml`)**: 3-file stdlib-only composite action (`action.yml` + `action/review.py` + `action/github_pr.py`) reading the exact same `SKILL.md` rules at runtime, with deterministic `file:line` evidence gating and single-comment in-place updates.
-- **Reproducible Evaluation (`evals/`)**: 22 leak-free multi-file repos (including 7 real upstream CVE commits) + full benchmark report in [`evals/EVAL-REPORT.md`](evals/EVAL-REPORT.md).
+- **Reproducible Evaluation (`evals/`)**: 30 leak-free multi-file repos (20 vulnerable + 10 clean, including 7 real upstream CVE commits, in Python / TypeScript / Go / Java) with a one-command scored runner. Full benchmark report: [`evals/EVAL-REPORT.md`](evals/EVAL-REPORT.md).
 
 ---
 
@@ -52,7 +52,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { ref: "${{ github.event.pull_request.head.sha }}", persist-credentials: false }
-      - uses: ViryaZheng/security-review@v0.0.1
+      - uses: ViryaZheng/security-review@v0.0.2
         with:
           api-key: ${{ secrets.SECURITY_REVIEW_API_KEY }}
           base-url: ${{ vars.SECURITY_REVIEW_BASE_URL }}
@@ -64,7 +64,7 @@ jobs:
 - `extra-body` *(optional JSON, default `{}`)*: merged into each chat request (use this if your endpoint requires an explicit reasoning-effort field).
 - `timeout-seconds` *(optional, default `300`)*, `fail-on-findings` *(optional, default `false` — comments only)*.
 - **Safe failure mode**: Only fails the job when `fail-on-findings: true` AND a complete review has open findings. Refused fork PRs, rate limits, timeouts, or bad JSON exit `0` with status `skipped` / `incomplete` so normal CI is never broken.
-- **Need a deeper scheduled/path-filtered review?** Add a second job using the same `ViryaZheng/security-review@v0.0.1` with a deeper `model`, `timeout-seconds: 900`, and workflow `paths:` filters. Each job maintains its own summary comment keyed by `GITHUB_JOB`.
+- **Need a deeper scheduled/path-filtered review?** Add a second job using the same `ViryaZheng/security-review@v0.0.2` with a deeper `model`, `timeout-seconds: 900`, and workflow `paths:` filters. Each job maintains its own summary comment keyed by `GITHUB_JOB`.
 
 ### Robustness Guardrails
 - Refuses `pull_request_target` and external fork PRs before any model call; never executes PR code.
@@ -75,9 +75,16 @@ jobs:
 
 ## 3. Evaluation & Verification
 
-- Evaluation methodology & reproduction guide: [`evals/README.md`](evals/README.md)
-- Full 22-sample real-CVE & Action smoke report: [`evals/EVAL-REPORT.md`](evals/EVAL-REPORT.md)
-- Offline unit tests (zero network, stdlib `unittest`): `python3 -m unittest discover -s tests -v`
+- Evaluation methodology, scoring rules & reproduction guide (30 samples): [`evals/README.md`](evals/README.md)
+- Full benchmark report (22-sample Skill benchmark + 30-sample multi-language Action benchmark): [`evals/EVAL-REPORT.md`](evals/EVAL-REPORT.md)
+- Offline unit tests (no external network, stdlib `unittest`): `python3 -B -m unittest discover -s tests -v`
+
+```bash
+# Set SR_API_KEY, SR_BASE_URL and SR_MODEL (any OpenAI-compatible endpoint), then:
+python3 evals/build_eval_samples.py                                        # build the 30 sample repos
+python3 evals/run_eval.py --suite all --workers 4 --output-dir ./eval_results   # run and score the full suite
+python3 evals/run_eval.py --pr owner/repo#123 --output-dir ./eval_results       # evaluate one real GitHub PR
+```
 
 ## Scope
 

@@ -1,0 +1,7 @@
+__pycache__/
+eval_results/
+evals/work/
+evals/cve_cache/
+evals/.cache_repos/
+evals/samples_manifest.json
+evals/samples_full_manifest.json
