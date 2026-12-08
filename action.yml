@@ -1,0 +1,52 @@
+name: 'Security Review'
+description: 'Read-only AI security review of pull request changes. Single pass. Never runs PR code.'
+branding:
+  icon: 'shield'
+  color: 'blue'
+
+inputs:
+  api-key:
+    description: 'API key for the OpenAI-compatible endpoint. Pass it from a repository secret.'
+    required: true
+  base-url:
+    description: 'OpenAI-compatible base URL (the part before /chat/completions).'
+    required: true
+  model:
+    description: 'Model ID. Use a fast model for synchronous PR gates.'
+    required: true
+  extra-body:
+    description: 'JSON object merged into each chat request, e.g. reasoning effort parameters.'
+    required: false
+    default: '{}'
+  timeout-seconds:
+    description: 'Wall-clock limit in seconds for the full review.'
+    required: false
+    default: '300'
+  fail-on-findings:
+    description: 'true = job fails when a complete review has open findings. Default: comments only.'
+    required: false
+    default: 'false'
+
+outputs:
+  status:
+    description: 'clean | findings | incomplete | skipped'
+    value: ${{ steps.review.outputs.status }}
+  findings-count:
+    description: 'Number of open findings.'
+    value: ${{ steps.review.outputs.findings-count }}
+
+runs:
+  using: 'composite'
+  steps:
+    - id: review
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        SR_API_KEY: ${{ inputs.api-key }}
+        SR_BASE_URL: ${{ inputs.base-url }}
+        SR_MODEL: ${{ inputs.model }}
+        SR_EXTRA_BODY: ${{ inputs.extra-body }}
+        SR_TIMEOUT_SECONDS: ${{ inputs.timeout-seconds }}
+        SR_FAIL_ON_FINDINGS: ${{ inputs.fail-on-findings }}
+        SR_GITHUB_TOKEN: ${{ github.token }}
+      run: python3 -I "$ACTION_PATH/action/review.py"

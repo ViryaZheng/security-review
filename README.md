@@ -1,52 +1,88 @@
-# `/security-review`
+# `/security-review` (`v0.0.1`)
 
-Lightweight, single-file pre-launch security review Skill for coding agents (Claude Code, OpenAI Codex, Cursor, OpenCode, and compatible Agent Skills runtimes).
+Lightweight, read-only pre-launch security review for coding agents and GitHub Pull Requests — **single rule source, zero third-party dependencies**.
 
-**1 command · 1 Markdown file (110 lines) · zero dependencies**: performs a read-only audit of your pending diff or a specified path, reports only high-confidence High/Critical vulnerabilities backed by `file:line` source/sink/gap evidence, and applies minimal patches only after your confirmation.
+- **Local Skill (`skills/security-review/SKILL.md`)**: 1 command, 1 Markdown file (110 lines), read-only diff/path audit with optional one-click minimal fix.
+- **PR GitHub Action (`action.yml`)**: 3-file stdlib-only composite action (`action.yml` + `action/review.py` + `action/github_pr.py`) reading the exact same `SKILL.md` rules at runtime, with deterministic `file:line` evidence gating and single-comment in-place updates.
+- **Reproducible Evaluation (`evals/`)**: 22 leak-free multi-file repos (including 7 real upstream CVE commits) + full benchmark report in [`evals/EVAL-REPORT.md`](evals/EVAL-REPORT.md).
 
 ---
 
-## Install
+## 1. Local Skill (Pre-Launch Interactive Audit)
 
-**Option 1: Agent Skills CLI**
+### Install
 
 ```bash
+# Option 1: Agent Skills CLI
 npx skills add ViryaZheng/security-review
-```
 
-**Option 2: One-line installer** (writes to `~/.claude/skills` and `~/.agents/skills`)
-
-```bash
+# Option 2: One-line script (writes to ~/.claude/skills and ~/.agents/skills)
 curl -fsSL https://raw.githubusercontent.com/ViryaZheng/security-review/main/install.sh | bash
-```
 
-**Option 3: Plugin Marketplace**
-
-```text
+# Option 3: Plugin Marketplace
 /plugin marketplace add ViryaZheng/security-review
 ```
 
----
-
-## Usage
-
-Inside any repository session:
+### Usage
 
 ```text
 /security-review                 # Audit current branch diff (or working tree)
-/security-review src/auth/       # Audit a specific directory, file, or area
+/security-review src/auth/       # Audit a specific directory, file, or module
 ```
 
-- In **OpenAI Codex**, invoke via `$security-review` (or pick `security-review` from `/skills`).
-- When findings are reported, reply **“修”** (or **“修 1 3”**) to apply minimal patches and receive a standalone verification command.
+- In OpenAI Codex, invoke via `$security-review` (or `/skills`).
+- When findings are reported, reply **“修”** (or **“修 1 3”**) to apply minimal patches and get a standalone verification command.
 
 ---
 
-## Scope & Guardrails
+## 2. GitHub Action (Automated PR Security Gate)
 
-- **In scope**: Auth/IDOR, injection/RCE/SSRF/path traversal/XSS, hardcoded secrets & sensitive data leaks, dangerous configs, and Agent Skill/MCP contract violations.
-- **Read-only audit**: No file edits, no running repo scripts, no subagent spawning, and explicit prompt-injection & `.env`/key-file guardrails.
-- **Out of scope**: Dependency CVE scanning (SCA), full-repo historical audits, and runtime/infrastructure penetration testing.
+Add `.github/workflows/security-review.yml` (17 lines) and configure `SECURITY_REVIEW_API_KEY` (Secret), `SECURITY_REVIEW_BASE_URL` (Variable), and `SECURITY_REVIEW_MODEL` (Variable):
+
+```yaml
+name: Security Review
+on: pull_request
+permissions: { contents: read, pull-requests: write }
+concurrency: { group: "security-review-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  review:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.event.pull_request.head.sha }}", persist-credentials: false }
+      - uses: ViryaZheng/security-review@v0.0.1
+        with:
+          api-key: ${{ secrets.SECURITY_REVIEW_API_KEY }}
+          base-url: ${{ vars.SECURITY_REVIEW_BASE_URL }}
+          model: ${{ vars.SECURITY_REVIEW_MODEL }}
+```
+
+### Inputs & Behavior
+- `api-key` *(required)*, `base-url` *(required, OpenAI-compatible URL before `/chat/completions`)*, `model` *(required — use a fast model for synchronous PR gates)*.
+- `extra-body` *(optional JSON, default `{}`)*: merged into each chat request (use this if your endpoint requires an explicit reasoning-effort field).
+- `timeout-seconds` *(optional, default `300`)*, `fail-on-findings` *(optional, default `false` — comments only)*.
+- **Safe failure mode**: Only fails the job when `fail-on-findings: true` AND a complete review has open findings. Refused fork PRs, rate limits, timeouts, or bad JSON exit `0` with status `skipped` / `incomplete` so normal CI is never broken.
+- **Need a deeper scheduled/path-filtered review?** Add a second job using the same `ViryaZheng/security-review@v0.0.1` with a deeper `model`, `timeout-seconds: 900`, and workflow `paths:` filters. Each job maintains its own summary comment keyed by `GITHUB_JOB`.
+
+### Robustness Guardrails
+- Refuses `pull_request_target` and external fork PRs before any model call; never executes PR code.
+- Read-only tools (`read_file`, `grep`, `list_dir`) read git objects at `HEAD` via `git show`/`git grep`/`git ls-tree` (no working-tree reads, symlink/path-traversal proof) and block `.env*`, private keys, and credential files.
+- Prompt-injection isolation via per-run random-nonce untrusted tags; sanitized Markdown output; 0-token deterministic `file:line` evidence gate; automatic 422 fallback to summary; single in-place `PATCH` summary comment.
+
+---
+
+## 3. Evaluation & Verification
+
+- Evaluation methodology & reproduction guide: [`evals/README.md`](evals/README.md)
+- Full 22-sample real-CVE & Action smoke report: [`evals/EVAL-REPORT.md`](evals/EVAL-REPORT.md)
+- Offline unit tests (zero network, stdlib `unittest`): `python3 -m unittest discover -s tests -v`
+
+## Scope
+
+- **In scope**: Auth/IDOR, injection/RCE/SSRF/path traversal/XSS, hardcoded secrets & sensitive data exposure, dangerous configs, and Agent Skill/MCP contract violations.
+- **Out of scope**: Dependency CVE scanning (SCA), full-repository historical audits, and runtime/infrastructure penetration testing.
 
 ## License
 
