@@ -75,7 +75,21 @@ jobs:
 
 ---
 
-## 3. Evaluation & Verification
+## 3. Live Demo & Case Study
+
+See the full end-to-end walkthrough (from one-line Skill install → local `/security-review` → verified minimal patch → live GitHub Actions PR gate): [`docs/PRELAUNCH-DEMO.md`](docs/PRELAUNCH-DEMO.md) and live PR **[`ViryaZheng/security-review-demo#1`](https://github.com/ViryaZheng/security-review-demo/pull/1)**.
+
+**Push 1 — Cross-file IDOR caught inline on `routes/orders.py:17` (`1m20s` total runner time):**
+
+![Live PR Inline Review Comment](docs/images/pr_demo_1_inline.png)
+
+**Push 2 — Fix pushed → same Summary comment updated in-place to `Resolved (1)` (`26s` total runner time):**
+
+![Live PR Resolved Summary](docs/images/pr_demo_2_resolved.png)
+
+---
+
+## 4. Evaluation & Verification
 
 - Evaluation methodology, scoring rules & reproduction guide (30 samples): [`evals/README.md`](evals/README.md)
 - Full benchmark report (22-sample Skill benchmark + 30-sample multi-language Action benchmark): [`evals/EVAL-REPORT.md`](evals/EVAL-REPORT.md)

@@ -51,7 +51,9 @@ done
 
 TMP_SKILL=""
 cleanup() {
-  [[ -n "$TMP_SKILL" && -f "$TMP_SKILL" ]] && rm -f "$TMP_SKILL"
+  if [[ -n "$TMP_SKILL" && -f "$TMP_SKILL" ]]; then
+    rm -f "$TMP_SKILL"
+  fi
 }
 trap cleanup EXIT
 
