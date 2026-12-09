@@ -1,4 +1,4 @@
-# `/security-review` (`v0.0.2`)
+# `/security-review` (`v0.1.0`)
 
 Lightweight, read-only pre-launch security review for coding agents and GitHub Pull Requests — **single rule source, zero third-party dependencies**.
 
@@ -52,7 +52,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { ref: "${{ github.event.pull_request.head.sha }}", persist-credentials: false }
-      - uses: ViryaZheng/security-review@v0.0.2
+      - uses: ViryaZheng/security-review@v0.1.0
         with:
           api-key: ${{ secrets.SECURITY_REVIEW_API_KEY }}
           base-url: ${{ vars.SECURITY_REVIEW_BASE_URL }}
@@ -61,10 +61,12 @@ jobs:
 
 ### Inputs & Behavior
 - `api-key` *(required)*, `base-url` *(required, OpenAI-compatible URL before `/chat/completions`)*, `model` *(required — use a fast model for synchronous PR gates)*.
+- `tool-mode` *(optional, default `json`)*: `json` (universal prompt-JSON protocol) or `tools` (native OpenAI function calling with automatic fallback).
+- `ignore-file` *(optional, default `.security-review-ignore`)*: suppression rules (`fp:<fingerprint>`, `<path-or-glob>`, `<path>:<category>`) read **strictly from the PR base branch**, never from the untrusted PR head.
 - `extra-body` *(optional JSON, default `{}`)*: merged into each chat request (use this if your endpoint requires an explicit reasoning-effort field).
 - `timeout-seconds` *(optional, default `300`)*, `fail-on-findings` *(optional, default `false` — comments only)*.
 - **Safe failure mode**: Only fails the job when `fail-on-findings: true` AND a complete review has open findings. Refused fork PRs, rate limits, timeouts, or bad JSON exit `0` with status `skipped` / `incomplete` so normal CI is never broken.
-- **Need a deeper scheduled/path-filtered review?** Add a second job using the same `ViryaZheng/security-review@v0.0.2` with a deeper `model`, `timeout-seconds: 900`, and workflow `paths:` filters. Each job maintains its own summary comment keyed by `GITHUB_JOB`.
+- **Need a deeper scheduled/path-filtered review?** Add a second job using the same `ViryaZheng/security-review@v0.1.0` with a deeper `model`, `timeout-seconds: 900`, and workflow `paths:` filters. Each job maintains its own summary comment keyed by `GITHUB_JOB`.
 
 ### Robustness Guardrails
 - Refuses `pull_request_target` and external fork PRs before any model call; never executes PR code.

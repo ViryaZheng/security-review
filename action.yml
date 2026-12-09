@@ -26,6 +26,14 @@ inputs:
     description: 'true = job fails when a complete review has open findings. Default: comments only.'
     required: false
     default: 'false'
+  ignore-file:
+    description: 'Path to ignore file read strictly from the PR base branch (never from PR head).'
+    required: false
+    default: '.security-review-ignore'
+  tool-mode:
+    description: 'Tool calling protocol: json (prompt-JSON, universal) or tools (OpenAI function calling).'
+    required: false
+    default: 'json'
 
 outputs:
   status:
@@ -48,5 +56,7 @@ runs:
         SR_EXTRA_BODY: ${{ inputs.extra-body }}
         SR_TIMEOUT_SECONDS: ${{ inputs.timeout-seconds }}
         SR_FAIL_ON_FINDINGS: ${{ inputs.fail-on-findings }}
+        SR_IGNORE_FILE: ${{ inputs.ignore-file }}
+        SR_TOOL_MODE: ${{ inputs.tool-mode }}
         SR_GITHUB_TOKEN: ${{ github.token }}
       run: python3 -I "$ACTION_PATH/action/review.py"

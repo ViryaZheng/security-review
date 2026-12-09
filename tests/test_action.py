@@ -159,8 +159,10 @@ class ActionV001Tests(unittest.TestCase):
             }
             bad = {**good, "gap": "nonexistent.py:999 missing"}
             basename_ref = {**good, "entry": "orders.py:1 order_id", "gap": ":1 no owner"}
-            verified, leads = rev.apply_evidence_gate([good, bad, basename_ref], [], tools)
-            self.assertEqual(len(verified), 2)
+            alias_cat = {**good, "category": "idor"}
+            verified, leads = rev.apply_evidence_gate(json.dumps([good, bad, basename_ref, alias_cat]), "[]", tools)
+            self.assertEqual(len(verified), 3)
+            self.assertEqual(verified[-1]["category"], "auth")
             self.assertEqual(len(leads), 1)
 
     def test_10_exit_code_policy(self) -> None:
@@ -169,6 +171,161 @@ class ActionV001Tests(unittest.TestCase):
         self.assertEqual(gpr.exit_code("incomplete", True), 0)
         self.assertEqual(gpr.exit_code("skipped", True), 0)
         self.assertEqual(gpr.exit_code("clean", True), 0)
+
+    def test_11_native_openai_tools_loop_and_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as t:
+            repo, sha = _make_git_repo(Path(t))
+            tools = rev.GitObjectTools(repo, sha)
+            seen_payloads: list[dict[str, Any]] = []
+            turns = iter([
+                (
+                    200,
+                    {
+                        "choices": [
+                            {
+                                "message": {
+                                    "content": "",
+                                    "tool_calls": [
+                                        {
+                                            "id": "call_1",
+                                            "type": "function",
+                                            "function": {
+                                                "name": "read_file",
+                                                "arguments": json.dumps({"path": "routes/orders.py", "start_line": 1, "end_line": 10}),
+                                            },
+                                        }
+                                    ],
+                                }
+                            }
+                        ]
+                    },
+                    {},
+                ),
+                (
+                    200,
+                    {
+                        "choices": [
+                            {
+                                "message": {
+                                    "content": "",
+                                    "tool_calls": [
+                                        {
+                                            "id": "call_2",
+                                            "type": "function",
+                                            "function": {
+                                                "name": "submit_review",
+                                                "arguments": json.dumps(
+                                                    {
+                                                        "findings": [
+                                                            {
+                                                                "path": "routes/orders.py",
+                                                                "line": 2,
+                                                                "severity": "high",
+                                                                "category": "auth",
+                                                                "title": "IDOR on orders",
+                                                                "entry": "routes/orders.py:1 order_id",
+                                                                "sink": "routes/orders.py:2 SELECT",
+                                                                "gap": "routes/orders.py:1 missing owner check",
+                                                                "impact": "read other orders",
+                                                                "fix": "scope query to req.user_id",
+                                                            }
+                                                        ],
+                                                        "leads": [],
+                                                    }
+                                                ),
+                                            },
+                                        }
+                                    ],
+                                }
+                            }
+                        ]
+                    },
+                    {},
+                ),
+            ])
+
+            def transport(payload: dict[str, Any], to: float) -> tuple[int, Any, dict[str, str]]:
+                seen_payloads.append(payload)
+                return next(turns)
+
+            client = rev.ChatClient("https://example.invalid", "sk-test", "fast", transport=transport)
+            complete, reason, findings, leads = rev.run_review_loop(
+                client, tools, [{"filename": "routes/orders.py", "patch": "@@ -1 +1 @@\n+x"}], "rules", 30, tool_mode="tools"
+            )
+            self.assertTrue(complete)
+            self.assertEqual(reason, "")
+            self.assertEqual(len(findings), 1)
+            self.assertEqual(leads, [])
+            self.assertIn("tools", seen_payloads[0])
+            self.assertEqual(tools.tool_calls, 1)
+            # Second turn must carry role='tool' message wrapped in untrusted tags
+            tool_msgs = [m for m in seen_payloads[1]["messages"] if m.get("role") == "tool"]
+            self.assertEqual(len(tool_msgs), 1)
+            self.assertIn("untrusted_tool_output_", tool_msgs[0]["content"])
+
+            # Automatic fallback when endpoint rejects 'tools' parameter
+            fb_turns = iter([
+                (400, {"error": {"message": "tools parameter is not supported"}}, {}),
+                (200, {"choices": [{"message": {"content": '{"action":"final","findings":[],"leads":[]}'}}]}, {}),
+            ])
+            fb_payloads: list[dict[str, Any]] = []
+
+            def fb_transport(payload: dict[str, Any], to: float) -> tuple[int, Any, dict[str, str]]:
+                fb_payloads.append(payload)
+                return next(fb_turns)
+
+            fb_client = rev.ChatClient("https://example.invalid", "sk-test", "fast", transport=fb_transport)
+            complete2, _, findings2, _ = rev.run_review_loop(
+                fb_client, tools, [{"filename": "routes/orders.py", "patch": "@@ -1 +1 @@\n+x"}], "rules", 30, tool_mode="tools"
+            )
+            self.assertTrue(complete2)
+            self.assertEqual(findings2, [])
+            self.assertIn("tools", fb_payloads[0])
+            self.assertNotIn("tools", fb_payloads[1])
+
+    def test_12_base_branch_ignore_list_and_tamper_resistance(self) -> None:
+        rules = gpr.parse_ignore_rules(
+            "# comment\n"
+            "fp:abcdef0123456789  # exact fp\n"
+            "routes/debug.py:config\n"
+            "legacy/**\n"
+        )
+        self.assertEqual(len(rules), 3)
+        f_fp = {"fp": "abcdef0123456789", "path": "a.py", "line": 1, "category": "auth", "title": "By FP"}
+        f_cat = {"fp": "1111111111111111", "path": "routes/debug.py", "line": 5, "category": "config", "title": "Debug"}
+        f_cat_keep = {"fp": "2222222222222222", "path": "routes/debug.py", "line": 6, "category": "injection", "title": "SQLi"}
+        f_glob = {"fp": "3333333333333333", "path": "legacy/old/handler.py", "line": 9, "category": "auth", "title": "Old"}
+        active, ignored = gpr.filter_ignored_findings([f_fp, f_cat, f_cat_keep, f_glob], rules)
+        self.assertEqual([f["title"] for f in active], ["SQLi"])
+        self.assertEqual(len(ignored), 3)
+        md = gpr.render_summary("findings", "", active, [], [], [], [], ignored_findings=ignored)
+        self.assertIn("Ignored by base-branch ignore list (3)", md)
+        self.assertIn("fp:2222222222222222", gpr.render_inline_comment(f_cat_keep))
+
+        # Tamper-resistance: ignore file added in PR HEAD must NOT be honored
+        with tempfile.TemporaryDirectory() as t:
+            repo, base_sha = _make_git_repo(Path(t))
+            env = {
+                **os.environ,
+                "GIT_AUTHOR_NAME": "Dev",
+                "GIT_AUTHOR_EMAIL": "dev@example.com",
+                "GIT_COMMITTER_NAME": "Dev",
+                "GIT_COMMITTER_EMAIL": "dev@example.com",
+            }
+            (repo / ".security-review-ignore").write_text("routes/orders.py\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", ".security-review-ignore"], check=True, env=env)
+            subprocess.run(["git", "-C", str(repo), "commit", "-m", "pr tries to self-whitelist"], check=True, env=env, stdout=subprocess.DEVNULL)
+            diff_range = f"{base_sha}...HEAD"
+            self.assertEqual(rev.load_local_base_ignore_rules(repo, diff_range, ".security-review-ignore"), [])
+
+            # Once committed on base commit, it IS honored
+            head_sha = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+            (repo / "routes" / "orders.py").write_text("def x(): pass\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "routes/orders.py"], check=True, env=env)
+            subprocess.run(["git", "-C", str(repo), "commit", "-m", "next pr"], check=True, env=env, stdout=subprocess.DEVNULL)
+            loaded = rev.load_local_base_ignore_rules(repo, f"{head_sha}...HEAD", ".security-review-ignore")
+            self.assertEqual(len(loaded), 1)
+            self.assertEqual(loaded[0]["path"], "routes/orders.py")
 
 
 if __name__ == "__main__":

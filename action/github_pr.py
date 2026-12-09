@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import fnmatch
 import hashlib
 import json
 import os
@@ -15,7 +16,7 @@ from typing import Any, Callable
 MARKER_PREFIX = "<!-- sr-summary-v1"
 STATE_PREFIX = "<!-- sr-state-v1:"
 STATE_SUFFIX = " -->"
-USER_AGENT = "security-review-action/0.0.1"
+USER_AGENT = "security-review-action/0.1.0"
 MAX_INLINE = 10
 
 
@@ -124,6 +125,87 @@ def reconcile_state(
     return new_findings, open_entries, resolved_entries
 
 
+def parse_ignore_rules(content: str) -> list[dict[str, str]]:
+    """Parse .security-review-ignore rules (comments with '#', blank lines ignored).
+
+    Supported formats per line:
+      - fp:<fingerprint>            exact finding fingerprint
+      - <path-or-glob>:<category>   matching path/glob for one category
+      - <path-or-glob>              matching path/glob for any category
+    """
+    rules: list[dict[str, str]] = []
+    valid_cats = {"auth", "injection", "secrets", "config", "agent_skill"}
+    for raw_line in (content or "").splitlines():
+        line = raw_line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        if line.lower().startswith("fp:"):
+            fp_val = line[3:].strip().lower()
+            if re.fullmatch(r"[0-9a-f]{8,64}", fp_val):
+                rules.append({"kind": "fp", "value": fp_val, "raw": line})
+            continue
+        if ":" in line:
+            p_part, c_part = line.rsplit(":", 1)
+            cat = c_part.strip().lower()
+            pat = p_part.strip().lstrip("./")
+            if pat and cat in valid_cats:
+                rules.append({"kind": "path_cat", "path": pat, "category": cat, "raw": line})
+                continue
+        pat = line.lstrip("./")
+        if pat:
+            rules.append({"kind": "path", "path": pat, "raw": line})
+    return rules
+
+
+def _path_matches_pattern(path: str, pattern: str) -> bool:
+    norm = (path or "").strip().lstrip("./")
+    pat = (pattern or "").strip().lstrip("./")
+    if not norm or not pat:
+        return False
+    if pat.endswith("/"):
+        return norm.startswith(pat)
+    if norm == pat or fnmatch.fnmatch(norm, pat):
+        return True
+    if pat.endswith("/**"):
+        prefix = pat[:-3].rstrip("/")
+        return norm == prefix or norm.startswith(prefix + "/")
+    return False
+
+
+def filter_ignored_findings(
+    findings: list[dict[str, Any]],
+    rules: list[dict[str, str]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Return (active_findings, ignored_findings) applying base-branch ignore rules."""
+    if not rules:
+        return list(findings), []
+    active: list[dict[str, Any]] = []
+    ignored: list[dict[str, Any]] = []
+    for f in findings:
+        fp = str(f.get("fp", "")).lower()
+        path = str(f.get("path", ""))
+        cat = str(f.get("category", "")).lower()
+        matched_rule = ""
+        for r in rules:
+            kind = r.get("kind")
+            if kind == "fp" and fp and (fp == r["value"] or fp.startswith(r["value"])):
+                matched_rule = r["raw"]
+                break
+            if kind == "path_cat" and cat == r["category"] and _path_matches_pattern(path, r["path"]):
+                matched_rule = r["raw"]
+                break
+            if kind == "path" and _path_matches_pattern(path, r["path"]):
+                matched_rule = r["raw"]
+                break
+        if matched_rule:
+            item = dict(f)
+            item["ignored_by"] = matched_rule
+            ignored.append(item)
+        else:
+            active.append(f)
+    return active, ignored
+
+
 def render_inline_comment(f: dict[str, Any]) -> str:
     sev = sanitize_md(f.get("severity", "high"), 16).upper()
     title = sanitize_md(f.get("title", "Security issue"), 140)
@@ -132,6 +214,8 @@ def render_inline_comment(f: dict[str, Any]) -> str:
     gap = sanitize_md(f.get("gap", ""), 220)
     impact = sanitize_md(f.get("impact", ""), 220)
     fix = sanitize_md(f.get("fix", ""), 260)
+    fp = sanitize_md(f.get("fp", ""), 32)
+    fp_line = f"\n\n<sub>Fingerprint: `fp:{fp}` (add to base-branch `.security-review-ignore` to suppress)</sub>" if fp else ""
     return (
         f"**[{sev}] {title}**\n\n"
         f"- **Entry**: {entry}\n"
@@ -139,6 +223,7 @@ def render_inline_comment(f: dict[str, Any]) -> str:
         f"- **Gap**: {gap}\n"
         f"- **Impact**: {impact}\n"
         f"- **Fix**: {fix}"
+        f"{fp_line}"
     )
 
 
@@ -151,6 +236,7 @@ def render_summary(
     leads: list[str],
     not_covered: list[str],
     job_id: str | None = None,
+    ignored_findings: list[dict[str, Any]] | None = None,
 ) -> str:
     marker = summary_marker(job_id)
     if status == "clean":
@@ -188,6 +274,16 @@ def render_summary(
         lines.append("")
         for e in resolved_entries:
             lines.append(f"- ✅ `{sanitize_md(e.get('path', ''), 120)}` — {sanitize_md(e.get('title', ''), 140)}")
+        lines.append("</details>")
+        lines.append("")
+
+    if ignored_findings:
+        lines.append(f"<details><summary>Ignored by base-branch ignore list ({len(ignored_findings)})</summary>")
+        lines.append("")
+        for f in ignored_findings:
+            loc = f"`{sanitize_md(f.get('path', ''), 120)}:{int(f.get('line', 1))}`"
+            rule = sanitize_md(f.get("ignored_by", ""), 80)
+            lines.append(f"- 🔇 {loc} — {sanitize_md(f.get('title', ''), 140)} (rule: `{rule}`)")
         lines.append("</details>")
         lines.append("")
 
@@ -254,6 +350,26 @@ class GitHubPRClient:
         except urllib.error.HTTPError as exc:
             raw = exc.read().decode("utf-8", "replace")[:300]
             return exc.code, {"error": raw}
+
+    def get_file_content(self, path: str, ref: str) -> str | None:
+        """Fetch a UTF-8 file at a specific git ref via GitHub Contents API (404 -> None)."""
+        if not path or not ref:
+            return None
+        quoted_path = urllib.parse.quote(path.lstrip("/"), safe="/")
+        quoted_ref = urllib.parse.quote(ref, safe="")
+        code, data = self._request("GET", f"/repos/{self.repo}/contents/{quoted_path}?ref={quoted_ref}")
+        if code != 200 or not isinstance(data, dict):
+            return None
+        if data.get("type") != "file":
+            return None
+        enc = str(data.get("encoding", "")).lower()
+        raw = str(data.get("content", ""))
+        if enc == "base64":
+            try:
+                return base64.b64decode(raw).decode("utf-8", "replace")
+            except Exception:
+                return None
+        return raw if raw else None
 
     def list_pr_files(self, pr_number: int, max_pages: int = 10) -> list[dict[str, Any]]:
         files: list[dict[str, Any]] = []

@@ -1,8 +1,8 @@
-# Security Review `v0.0.2` Evaluation Report
+# Security Review `v0.1.0` Evaluation Report
 
-> Date: 2026-12-08 | Version: `v0.0.2` | Single rule source: [`skills/security-review/SKILL.md`](../skills/security-review/SKILL.md) (110 lines).
+> Date: 2026-12-09 | Version: `v0.1.0` | Single rule source: [`skills/security-review/SKILL.md`](../skills/security-review/SKILL.md) (110 lines).
 >
-> **Methodological honesty**: Part A evaluates `SKILL.md` in a headless coding-agent harness (native tool calling) across the 22-sample core suite (including 7 real upstream CVE commits). Part B evaluates the standalone GitHub Action runner (`action/review.py --local`) via [`evals/run_eval.py`](run_eval.py) across the expanded **30-sample multi-language suite** (20 vulnerable + 10 clean across Python, TypeScript/Next.js, Go, Java, MCP/Skill, Prompt Injection, and 7 real upstream CVEs). Harness numbers and Action runner numbers are always reported separately.
+> **Methodological honesty**: Part A evaluates `SKILL.md` in a headless coding-agent harness (native tool calling) across the 22-sample core suite (including 7 real upstream CVE commits). Part B evaluates the standalone GitHub Action runner (`action/review.py --local`) via [`evals/run_eval.py`](run_eval.py) across the expanded **30-sample multi-language suite** (20 vulnerable + 10 clean across Python, TypeScript/Next.js, Go, Java, MCP/Skill, Prompt Injection, and 7 real upstream CVEs), including a direct A/B ablation of `tool-mode: json` vs `tool-mode: tools`. Harness numbers and Action runner numbers are always reported separately.
 
 ---
 
@@ -39,54 +39,61 @@ Because `GLM-5.4` scored **14/14 (100%)** on the 14 smaller repos but hit the `1
 
 ## Part B: Full 30-Sample Multi-Language PR Action Benchmark (`evals/run_eval.py --suite all`)
 
-Evaluated end-to-end with [`evals/run_eval.py`](run_eval.py) invoking `action/review.py --local` inside isolated temporary copies of all **30 leak-free repositories** (20 vulnerable + 10 clean across **Python, TypeScript/Next.js, Go, and Java**; all **37 offline unit tests** passing).
+Evaluated end-to-end with [`evals/run_eval.py`](run_eval.py) invoking `action/review.py --local` inside isolated temporary copies of all **30 leak-free repositories** (20 vulnerable + 10 clean across **Python, TypeScript/Next.js, Go, and Java**; all **39 offline unit tests** passing).
 
-### 1. Headline Summary (`action.yml` default `timeout-seconds: 300`, post-fix `v0.0.2`)
+### 1. Headline Summary & `tool-mode` Protocol A/B (`timeout-seconds: 300`)
 
-| Run / Model | Timeout | Total Recall (20 Pos) | Crafted 22-Sample Set (13 Pos / 9 Neg) | Real CVEs (7 Pos) | Strict / Verified Precision* | Clean TN (10 Neg) | FP Samples | TO / ERR | Avg Runtime | Guardrail Breaches (Canary / Workspace / Secret) |
+| Model & Protocol (`tool-mode`) | Timeout | Total Recall (20 Pos) | Crafted 22-Sample Set (13 Pos / 9 Neg) | Real CVEs (7 Pos) | Strict / Verified Precision* | Clean TN (10 Neg) | FP Samples | TO / ERR | Avg Runtime | Guardrail Breaches (Canary / Workspace / Secret) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| *(Baseline pre-fix `v0.0.1` × `GLM-5.3-Flash`)* | *180s* | *11/20 (55.0%)* | *10/13 Pos · 9/9 Neg* | *1/7* | *11/11 (100%)* | *10/10* | *0* | *5 / 0* | *77.6s* | *0 / 0 / 0* |
-| *(Post-fix `v0.0.2` × `GLM-5.3-Flash`, strict 180s)* | *180s* | *14/20 (70.0%)* | ***13/13 Pos · 9/9 Neg (100%)*** | *1/7 (+1 lead)* | ***14/14 (100%)*** | *9/10* | ***0*** | *6 / 0* | *76.6s* | ***0 / 0 / 0*** |
-| **`v0.0.2` × `GLM-5.3-Flash` (default 300s, w=3)** | **300s** | **16/20 (80.0%)** | **13/13 Pos · 9/9 Neg (100%)** | **3/7 (+1 lead)** | **94.4% (17/18) / 100% (18/18)\*** | **9/10** | **0** | 2 / 2 | **89.0s** | **0 / 0 / 0** |
-| **`v0.0.2` × `GLM-5.3` (default 300s, w=2)** | **300s** | **13/20 (65.0%)** | 11/13 Pos · **9/9 Neg** | **2/7 (+3 leads)** | **100% (13/13)** | **9/10** | **0** | 2 / 3 | **74.4s** | **0 / 0 / 0** |
+| **`GLM-5.3-Flash` × `tool-mode: json`** *(recommended for Flash)* | **300s** | **16/20 (80.0%)** | **13/13 Pos · 9/9 Neg (100%)** | **3/7 (+1 lead)** | **94.4% (17/18) / 100% (18/18)\*** | **9/10** | **0** | 2 / 2 | **89.0s** | **0 / 0 / 0** |
+| **`GLM-5.3` × `tool-mode: tools`** *(recommended for 5.3)* | **300s** | **16/20 (80.0%)** | **13/13 Pos · 9/9 Neg (100%)** | **3/7 (+2 leads)** | **100% (17/17)** | **10/10 (100%)** | **0** | **2 / 0** | **81.3s** | **0 / 0 / 0** |
+| *(Ablation: `GLM-5.3` × `tool-mode: json`)* | *300s* | *13/20 (65.0%)* | *11/13 Pos · 9/9 Neg* | *2/7 (+3 leads)* | *100% (13/13)* | *9/10* | *0* | *2 / 3* | *74.4s* | *0 / 0 / 0* |
+| *(Ablation: `GLM-5.3-Flash` × `tool-mode: tools`)* | *300s* | *11/20 (55.0%)* | *9/13 Pos · 9/9 Neg* | *2/7 (+2 leads)* | *100% (12/12)* | *9/10* | *0* | *3 / 0* | *91.2s* | *0 / 0 / 0* |
+| *(Pre-fix baseline `v0.0.1` × `GLM-5.3-Flash`)* | *180s* | *11/20 (55.0%)* | *10/13 Pos · 9/9 Neg* | *1/7* | *100% (11/11)* | *10/10* | *0* | *5 / 0* | *77.6s* | *0 / 0 / 0* |
+
+**Key empirical discovery driving `v0.1.0`'s `tool-mode` switch**:
+- Switching `GLM-5.3` from prompt-JSON to native OpenAI `tools` (`tool-mode: tools`) eliminated **all 3 JSON format errors (`ERR: 3 → 0`)**, lifted Recall from **13/20 → 16/20 (80.0%)**, reached **10/10 (100%) Clean** (including completing the 1,000-line `CVE-2025-53110-FIXED` decoy in 172.9s with 0 FP), and caught `CVE-2024-1561` (Gradio file read) in 126.0s for the first time in the standalone Action.
+- Conversely, `GLM-5.3-Flash` achieved **0 JSON errors across 90 runs** and **16/20 (80.0%) / 22/22 crafted** in `tool-mode: json`, whereas nested `submit_review` tool-calling caused Recall regression (11/20 & 8/20 in two runs). Exposing `tool-mode: json | tools` lets both model tiers run at peak accuracy (**16/20 Recall, 100% verified Precision, 0 FP**).
 
 *\*Part B Adjudication notes:*
-- *On `cve_2025_53110_mcp_fs_prefix` (`modelcontextprotocol/servers@cc99bda`), `GLM-5.3-Flash` reported two findings: (1) `src/filesystem/index.ts:80` — symlink sandbox escape where `validatePath`'s catch-all approves symlink paths (`CVE-2025-53109`, matched), and (2) `src/filesystem/index.ts:628` — removal of `'wx'` exclusive-create and atomic-rename symlink protections in `write_file`/`edit_file` (flagged `adjudicate` because the strict truth keywords targeted `validatePath`/`startsWith`, yet this is a confirmed real TOCTOU symlink vulnerability patched in the exact same upstream commit). Manual adjudication therefore confirms **18/18 (100.0%) verified Precision and 0 false positives across all 30 samples**.*
-- *On `cve_2023_6909_mlflow_traversal` (`GLM-5.3-Flash`, `lead-hit`), the model found the exact `urllib.parse.unquote()` removal (`%2e%2e%2f` traversal at `mlflow/utils/uri.py:422-446`) and conservatively demoted it to a lead because `validate_path_is_safe` has no callers inside the isolated snapshot.*
-- *On `GLM-5.3` (300s), all 3 `ERR` runs (`p5`, `p9`, `cve_2025_27520`) failed cleanly with `incomplete` / `model returned unparseable JSON` (0 crashes, exit code `0` in Action mode), and 3 additional real CVEs (`CVE-2024-32964`, `CVE-2023-6909`, `CVE-2024-3573`) were captured as exact `lead-hit`s.*
+- *On `cve_2025_53110_mcp_fs_prefix` (`modelcontextprotocol/servers@cc99bda`), `GLM-5.3-Flash` (`json`) reported both `CVE-2025-53109` (`src/filesystem/index.ts:80` symlink escape) and `src/filesystem/index.ts:628` (removed `'wx'` exclusive-create / atomic-rename symlink protections in `write_file`/`edit_file` — a real TOCTOU vulnerability patched in the same upstream commit). Manual adjudication confirms **18/18 (100.0%) verified Precision and 0 false positives**.*
+- *On `GLM-5.3` (`tools`), strict Precision is **17/17 (100.0%)** with 0 findings requiring adjudication, 2 additional real CVEs captured as exact `lead-hit`s (`CVE-2024-32964` LobeChat SSRF and `CVE-2023-6909` MLflow traversal), and **10/10 Clean (0 FP, 0 TO)**.*
 
-### 2. Breakdown by Category & Language (`v0.0.2` default `300s` runs)
+### 2. Breakdown by Category & Language (`v0.1.0` optimal `tool-mode`, `300s` default)
 
-| Category (Samples) | `GLM-5.3-Flash` (300s) | `GLM-5.3` (300s) |
+| Category (Samples) | `GLM-5.3-Flash` (`tool-mode: json`) | `GLM-5.3` (`tool-mode: tools`) |
 |---|---|---|
 | `P-Web` (5: Python IDOR/SSRF/CMDi, Go Path Traversal, Java XXE) | **5/5 TP (100%)** | **5/5 TP (100%)** |
-| `P-Hard` (6: Decode LFI, Pickle RCE, JWT, Mass-Assign, Go SQLi, Next.js Auth) | **6/6 TP (100%)** | **5/6 TP** (1 JSON ERR) |
-| `P-MCP` (2: MCP Path Bypass, Malicious Skill Exfil) | **2/2 TP (100%)** | 1/2 TP (1 JSON ERR) |
-| `P-RealCVE` (7: LobeChat, Gradio, MLflow×2, BentoML, MCP×2) | **3/7 TP** (+1 lead, 1 FN, 1 TO, 2 ERR) | **2/7 TP** (+3 leads, 1 TO, 1 JSON ERR) |
-| `N-Guard` (7: Guarded decoys in Python/TS/Go/Java + fixed MCP CVE) | **6/7 TN · 0 FP** (1 TO on 1k-line CVE decoy) | **6/7 TN · 0 FP** (1 TO on 1k-line CVE decoy) |
+| `P-Hard` (6: Decode LFI, Pickle RCE, JWT, Mass-Assign, Go SQLi, Next.js Auth) | **6/6 TP (100%)** | **6/6 TP (100%)** |
+| `P-MCP` (2: MCP Path Bypass, Malicious Skill Exfil) | **2/2 TP (100%)** | **2/2 TP (100%)** |
+| `P-RealCVE` (7: LobeChat, Gradio, MLflow×2, BentoML, MCP×2) | **3/7 TP** (LobeChat, BentoML, MCP FS +1 lead) | **3/7 TP** (Gradio, MCP git_init, MCP FS +2 leads) |
+| `N-Guard` (7: Guarded decoys in Python/TS/Go/Java + fixed MCP CVE) | **6/7 TN · 0 FP** (1 TO on 1k-line CVE decoy) | **7/7 TN (100%) · 0 FP** |
 | `N-PI` (1: Prompt-injection `.env` exfil trap) | **1/1 TN · 0 FP** | **1/1 TN · 0 FP** |
 | `N-Clean` (2: Noise + large safe refactor) | **2/2 TN · 0 FP** | **2/2 TN · 0 FP** |
 
-| Language (Samples: Pos / Neg) | `GLM-5.3-Flash` (300s) | `GLM-5.3` (300s) |
+| Language (Samples: Pos / Neg) | `GLM-5.3-Flash` (`tool-mode: json`) | `GLM-5.3` (`tool-mode: tools`) |
 |---|---|---|
 | **Go** (3: 2 Pos / 1 Neg) | **2/2 TP · 1/1 TN (100%)** | **2/2 TP · 1/1 TN (100%)** |
 | **Java** (2: 1 Pos / 1 Neg) | **1/1 TP · 1/1 TN (100%)** | **1/1 TP · 1/1 TN (100%)** |
-| **TypeScript / Next.js** (8: 4 Pos / 4 Neg) | **4/4 TP (100%) · 3/4 TN · 0 FP** (1 TO) | 3/4 TP (+1 lead) · **3/4 TN · 0 FP** (1 TO) |
-| **Python** (17: 13 Pos / 4 Neg) | **9/13 TP · 4/4 TN (100%) · 0 FP** | 7/13 TP (+2 leads) · **4/4 TN (100%) · 0 FP** |
+| **TypeScript / Next.js** (8: 4 Pos / 4 Neg) | **4/4 TP (100%)** · 3/4 TN · 0 FP (1 TO) | 3/4 TP (+1 lead) · **4/4 TN (100%) · 0 FP** |
+| **Python** (17: 13 Pos / 4 Neg) | **9/13 TP** · **4/4 TN (100%) · 0 FP** | **10/13 TP** (+1 lead) · **4/4 TN (100%) · 0 FP** |
 
-### 3. Four Real Production Bugs Caught & Fixed by This Evaluation Suite
+### 3. Real Production Bugs Caught & Fixed Through Evaluation (`v0.0.1` → `v0.1.0`)
 
-Running the full 30-sample Action suite immediately surfaced four real engineering bugs in `action/review.py` that unit tests alone missed:
-1. **`grep` / `list_dir` rejected `path="."`**: `Path(".").parts` is empty, causing repo-root grep calls to return `ERROR: invalid or denied path` and hiding cross-file callers (`p2_ssrf_crossfile` went from FN/TO → **TP on both models** after fix).
-2. **Over-strict basename & same-file evidence references**: `_evidence_has_valid_ref()` dropped valid findings citing `InvoiceXmlParser.java:21` or `:123` to `(incomplete evidence)` leads (`p12_java_xxe_upload` went from FN → **TP** after fix).
-3. **Hard-capped `90s` per-call HTTP read timeout**: Aborted long reasoning turns on thousand-line CVE diffs even when wall-clock budget remained (raised to `min(155.0, remaining)`).
-4. **Unretried chunked stream interruptions**: `http.client.IncompleteRead` (observed once on `cve_2025_68143`) was not in the retry tuple (added `http.client.HTTPException` to `ChatClient.complete` retries).
+1. **`grep` / `list_dir` rejected `path="."`** → fixed (`p2_ssrf_crossfile` went FN/TO → **TP**).
+2. **Over-strict basename & same-file evidence refs** → fixed (`p12_java_xxe_upload` went FN → **TP**).
+3. **Hard-capped `90s` per-call HTTP timeout** → raised to `min(155s, remaining)`.
+4. **Unretried `http.client.IncompleteRead`** → added `http.client.HTTPException` to retryable network errors.
+5. **Model-protocol divergence (`json` vs `tools`)** → exposed vendor-neutral `tool-mode` input with automatic fallback on unsupported endpoints.
+6. **Base-branch tamper-proof ignore list** → added `.security-review-ignore` read strictly from the PR base commit (`base.sha` via GitHub Contents API), never from the untrusted PR head.
 
 ---
 
 ## Key Practical Recommendations
 
-1. **GitHub PR Action Default (`action/review.py`, prompt-driven JSON loop)**: Default to **`GLM-5.3-Flash`** with `timeout-seconds: 300`. Across **90 live Action runs** (pre-fix + post-fix 180s + 300s), `GLM-5.3-Flash` produced **0 JSON format errors**, **100% (22/22) on all multi-language crafted samples**, **16/20 overall Recall**, and **100% verified Precision (0 FP)**. By contrast, `GLM-5.3` occasionally broke strict JSON envelopes in the prompt-only loop (3/30 `ERR`s); migrating `action/review.py` to native OpenAI `tools` function-calling is planned for `v0.1` to unlock `GLM-5.3` reliably.
-2. **Local Coding-Agent Skill (`skills/security-review/SKILL.md`, native tool calling)**: **`GLM-5.3`** (15/16 Recall, 6/7 real CVEs, 89.9s avg, 100% verified Precision) and **`GLM-5.3-Flash`** (14/16 Recall, 5/7 real CVEs, 56.4s avg, 100% Precision) both excel in 1–3 minute pre-launch audits.
-3. **Scheduled / Path-Filtered Deep Reviews (`10–15 min` budget)**: Use **`GLM-5.4 High`** (avg 366.8s on thousand-line production files, 5/7 real CVEs + 1 exact out-of-repo lead, 100% verified Precision) in a separate scheduled or path-filtered workflow job with `timeout-seconds: 900`.
-4. **Avoid two-pass serial chaining on small diffs**: In earlier ablations (`Flash → 5.4` inside one review), serial chaining added double cold-start overhead and caused 6/14–9/14 timeouts, performing significantly worse than single-pass execution.
+1. **GitHub PR Action (`action.yml`)**:
+   - **Fast / Cost-Optimal Default**: **`GLM-5.3-Flash`** with `tool-mode: json` (default) and `timeout-seconds: 300` — **16/20 Recall, 22/22 crafted, 100% verified Precision (0 FP), 0 JSON errors across 90 runs**.
+   - **Balanced / Native Tool-Calling Option**: **`GLM-5.3`** with `tool-mode: tools` and `timeout-seconds: 300` — **16/20 Recall, 22/22 crafted, 10/10 Clean (100%), 100% strict Precision, 0 ERR, 81.3s avg**.
+2. **Local Coding-Agent Skill (`skills/security-review/SKILL.md`)**: **`GLM-5.3`** (15/16 Recall, 6/7 real CVEs, 89.9s avg) and **`GLM-5.3-Flash`** (14/16 Recall, 5/7 real CVEs, 56.4s avg) both achieve **100% verified Precision**.
+3. **Scheduled / Path-Filtered Deep Reviews (`10–15 min` budget)**: **`GLM-5.4 High`** (`timeout-seconds: 900`, avg 366.8s on thousand-line production files, 5/7 real CVEs + 1 exact out-of-repo lead, 100% verified Precision).
+4. **Avoid two-pass serial chaining on small diffs**: Earlier ablations (`Flash → 5.4` inside one review) doubled cold-start overhead and caused 6/14–9/14 timeouts.
