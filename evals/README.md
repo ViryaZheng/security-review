@@ -1,5 +1,64 @@
 # Evaluation Methodology & Reproduction
 
+## Real-World CVE Suite (default: `--suite real`)
+
+The default benchmark has 27 cases. All cases come from real public GitHub repositories with a published CVE and GitHub Security Advisory. There are no synthetic cases.
+
+| Part | Count | Expected result |
+|---|---:|---|
+| Vulnerable cases (`real_pre_fix_module_pr`) | 18 | At least one finding at a gold line (±3 lines) |
+| Benign controls (`real_post_fix_module_pr`) | 9 | 0 findings |
+
+- Languages of the vulnerable cases: Python 6, TypeScript 4, JavaScript 2, Go 3, Java 3.
+- Classes: SSRF, SQL injection, command and argument injection, path traversal (also zip and tar slip), missing authentication, template injection, code injection, insecure deserialization, open redirect, JDBC URL injection, and MCP tool boundary bypass.
+- [`real_cve_manifest.json`](real_cve_manifest.json) is the complete list. For each case, it gives the advisory, the repository, the 40-character `fix_commit` and `parent_commit`, the git blob SHA of each file, and the gold lines with the SHA-256 of the exact lines. The repository does not store third-party source code.
+
+### Construction
+
+- **Vulnerable case:** the pull request adds the scope files verbatim from `fix_commit^1`, the vulnerable upstream version.
+- **Benign control:** the pull request adds the same files verbatim from `fix_commit`, with the official upstream patch applied. We use a benign control only when no later advisory reports a vulnerability in the same patched code. Each benign control is paired with its vulnerable case, so the two diffs differ only by the real patch.
+- **Repository layout:** each case is a two-commit repository in `evals/.work_real/case-NN/`:
+  - Commit 1, `Initial commit`, holds the unchanged upstream context files. It can be empty.
+  - Commit 2, `Update module implementation`, adds the scope files.
+- **No leakage:**
+  - The repository has one branch and no tags, upstream history, or remote URL.
+  - The author is neutral and the dates are fixed, so the commit SHAs are reproducible.
+  - The directory name is neutral.
+  - The local refs `origin/HEAD` → `origin/main` point at commit 1. Thus `git diff --merge-base origin/HEAD` (the `/security-review` Skill) and `action/review.py --local` review the same diff.
+
+### Reproduce
+
+```bash
+# 1. Fetch the pinned files once (stdlib only, from raw.githubusercontent.com) and build the 27 repositories
+python3 evals/fetch_real_cves.py
+
+# 2. Run the offline unit tests (no network; they use evals/.cache_real/)
+python3 -B -m unittest discover -s tests -v
+
+# 3. Run the real suite against any OpenAI-compatible endpoint (see "Reproduce" below for SR_* variables)
+python3 evals/run_eval.py --suite real --workers 4 --timeout 180 --output-dir ./eval_results
+```
+
+- Select cases with `--samples id1,id2`. Use another location with `--real-work-dir`.
+- `fetch_real_cves.py --offline` uses only the cache. `--check` verifies the files and lines but does not build repositories.
+- To test the `/security-review` Skill headless, build each case outside this repository, then run the Skill with no argument in that directory. If the case is inside this repository, an agent can read the manifest (the answer key) in a parent directory.
+
+  ```bash
+  python3 evals/fetch_real_cves.py --cases <id> --work-dir /tmp/sr-real
+  ```
+
+### Scoring (real suite)
+
+| Rule | Meaning |
+|---|---|
+| Match | The `path:line` of the finding, or a `path:line` in its `sink` or `gap` field, is inside a gold line range ±3 lines. |
+| Hallucinated finding | The finding path is not in the HEAD tree, or its line is not inside that file. Every suite reports this count. |
+| `TP` / `FN` / `TN` / `FP` / `TO` / `ERR` | These have the same meaning as in the table further below. |
+
+The older suite (crafted samples and 8 CVE samples, built by `build_eval_samples.py`) is still available with `--suite all | crafted | real-cve | positive | negative`. It is not the default.
+
+## Earlier Sample Suite
+
 This evaluation suite adapts the isolated-PR testing idea from `anthropics/claude-code-security-review/claudecode/evals` and hardens it against two classic benchmark flaws:
 
 1. **No `git log` leakage**: Upstream CVE fix commits cannot be tested directly via raw GitHub PR checkouts because commit messages, PR titles, and test files give away the vulnerability. Here, every real CVE sample is built into a fresh, history-stripped Git repository with neutral commit messages (`chore: initial codebase` → `refactor: update handler`) and all test/changelog files removed.

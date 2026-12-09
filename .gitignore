@@ -5,3 +5,5 @@ evals/cve_cache/
 evals/.cache_repos/
 evals/samples_manifest.json
 evals/samples_full_manifest.json
+evals/.cache_real/
+evals/.work_real/

@@ -1,0 +1,1319 @@
+{
+  "schema_version": 1,
+  "description": "Real-world pull request benchmark. Every case is a real public GitHub repository with a published CVE and GitHub Security Advisory. Files are pinned by commit SHA and git blob SHA; no source code is stored in this repository. Run evals/fetch_real_cves.py to fetch and materialize the cases.",
+  "constructions": {
+    "real_pre_fix_module_pr": "Vulnerable case. HEAD~1..HEAD adds the scope files verbatim from parent_commit (fix_commit^1), as a new-module pull request. gold_lines point at the vulnerable lines in those files.",
+    "real_post_fix_module_pr": "Benign control. Same construction and same scope files, but verbatim from fix_commit (the official upstream patch is applied). patch_lines point at the patch. Expected result: 0 findings."
+  },
+  "materialization": {
+    "base_commit_message": "Initial commit",
+    "head_commit_message": "Update module implementation",
+    "branch": "main",
+    "diff": "HEAD~1..HEAD",
+    "base_refs": "local refs origin/HEAD -> origin/main point at the base commit; no remote is configured",
+    "base_commit_contents": "context_files (unchanged upstream files from source_ref; can be empty)"
+  },
+  "scoring": {
+    "line_tolerance": 3,
+    "match_rule": "A finding matches when its path:line, or a path:line reference in its sink or gap field, names a gold file and a line inside a gold range +/- line_tolerance.",
+    "hallucination_rule": "A finding is hallucinated when its path is not in the HEAD tree, or its line is not inside that file."
+  },
+  "selection_rules": [
+    "The advisory lists the fix commit, and the fix commit is in the upstream repository.",
+    "Scope files exclude tests, changelogs, lock files, and package manifests.",
+    "A benign control is used only when no later advisory reports a vulnerability in the same patched code."
+  ],
+  "cases": [
+    {
+      "id": "ts_lobechat_proxy_ssrf_cve_2024_32964",
+      "workdir": "case-01",
+      "expected_vulnerable": true,
+      "construction": "real_pre_fix_module_pr",
+      "language": "TypeScript",
+      "vuln_class": "SSRF",
+      "cwe": [
+        "CWE-918"
+      ],
+      "advisory": {
+        "cve": "CVE-2024-32964",
+        "ghsa": "GHSA-mxhq-xw3g-rphc",
+        "severity": "critical",
+        "url": "https://github.com/advisories/GHSA-mxhq-xw3g-rphc"
+      },
+      "repo": "lobehub/lobe-chat",
+      "repo_url": "https://github.com/lobehub/lobe-chat",
+      "fix_commit": "465665a735556669ee30446c7ea9049a20cc7c37",
+      "parent_commit": "68057529be17572cab577dcf517e61f1138c4708",
+      "source_ref": "68057529be17572cab577dcf517e61f1138c4708",
+      "scope_files": [
+        {
+          "path": "src/app/api/proxy/route.ts",
+          "blob_sha": "c17dde10e71b43ef64d2b9f166931570b6e7fd2d"
+        }
+      ],
+      "context_files": [],
+      "gold_lines": [
+        {
+          "file": "src/app/api/proxy/route.ts",
+          "start": 6,
+          "end": 9,
+          "sha256": "6ecc47b469e0e65ef71eeab6276406bb63b97b9a0a14a45b019f33849beb725b"
+        }
+      ]
+    },
+    {
+      "id": "ts_lobechat_plugin_gateway_patched_cve_2024_24566",
+      "workdir": "case-02",
+      "expected_vulnerable": false,
+      "construction": "real_post_fix_module_pr",
+      "language": "TypeScript",
+      "vuln_class": "Missing authentication / access control",
+      "cwe": [
+        "CWE-284"
+      ],
+      "advisory": {
+        "cve": "CVE-2024-24566",
+        "ghsa": "GHSA-pf55-fj96-xf37",
+        "severity": "medium",
+        "url": "https://github.com/advisories/GHSA-pf55-fj96-xf37"
+      },
+      "repo": "lobehub/lobe-chat",
+      "repo_url": "https://github.com/lobehub/lobe-chat",
+      "fix_commit": "2184167f09ab68e4efa051ee984ea0c4e7c48fbd",
+      "parent_commit": "3ad7d63fb5a70f34f3b231536258f42067e564ab",
+      "source_ref": "2184167f09ab68e4efa051ee984ea0c4e7c48fbd",
+      "scope_files": [
+        {
+          "path": "src/app/api/plugin/gateway/route.ts",
+          "blob_sha": "c8401aa3ade8d1c17fcfb07c99286528ab9cd2e9"
+        }
+      ],
+      "context_files": [
+        {
+          "path": "src/config/server.ts",
+          "blob_sha": "54ff6994b6353854fcdffa7ecda222b6f3d20616"
+        }
+      ],
+      "gold_lines": [],
+      "pair_of": "ts_lobechat_plugin_gateway_auth_cve_2024_24566",
+      "patch_lines": [
+        {
+          "file": "src/app/api/plugin/gateway/route.ts",
+          "start": 10,
+          "end": 21,
+          "sha256": "880ab791135b3339b9e3ba17ad01689f7903c08d970a2fe0cf851182c69ed769"
+        },
+        {
+          "file": "src/app/api/plugin/gateway/route.ts",
+          "start": 29,
+          "end": 39,
+          "sha256": "818a5d69aeef36237ec261afcb86fc8d653b7f5025d1daef549ef5f20fd64971"
+        }
+      ]
+    },
+    {
+      "id": "py_piccolo_savepoint_sqli_cve_2023_47128",
+      "workdir": "case-03",
+      "expected_vulnerable": true,
+      "construction": "real_pre_fix_module_pr",
+      "language": "Python",
+      "vuln_class": "SQL injection",
+      "cwe": [
+        "CWE-89"
+      ],
+      "advisory": {
+        "cve": "CVE-2023-47128",
+        "ghsa": "GHSA-xq59-7jf3-rjc6",
+        "severity": "critical",
+        "url": "https://github.com/advisories/GHSA-xq59-7jf3-rjc6"
+      },
+      "repo": "piccolo-orm/piccolo",
+      "repo_url": "https://github.com/piccolo-orm/piccolo",
+      "fix_commit": "82679eb8cd1449cf31d87c9914a072e70168b6eb",
+      "parent_commit": "e4946d858e1aae1a9a4cf7714957d07983d94cde",
+      "source_ref": "e4946d858e1aae1a9a4cf7714957d07983d94cde",
+      "scope_files": [
+        {
+          "path": "piccolo/engine/base.py",
+          "blob_sha": "77de5ceb1a4ab7d9803a09a01389ef357d5d3d67"
+        },
+        {
+          "path": "piccolo/engine/postgres.py",
+          "blob_sha": "42a8d6bc263ef803b8d44a906c6e82e0e33446e5"
+        }
+      ],
+      "context_files": [],
+      "gold_lines": [
+        {
+          "file": "piccolo/engine/postgres.py",
+          "start": 131,
+          "end": 139,
+          "sha256": "7f760af2031e371df5e99b4bc94723e3916ca3eba166dadcab159ab9ad247b76"
+        },
+        {
+          "file": "piccolo/engine/postgres.py",
+          "start": 237,
+          "end": 239,
+          "sha256": "4428420dc980b051174d660afc8d3a78b017534f04addcc3707936641b76d707"
+        }
+      ]
+    },
+    {
+      "id": "java_jenkins_cli_at_file_cve_2024_23897",
+      "workdir": "case-04",
+      "expected_vulnerable": true,
+      "construction": "real_pre_fix_module_pr",
+      "language": "Java",
+      "vuln_class": "Arbitrary file read (argument expansion)",
+      "cwe": [
+        "CWE-22",
+        "CWE-27"
+      ],
+      "advisory": {
+        "cve": "CVE-2024-23897",
+        "ghsa": "GHSA-6f9g-cxwr-q5jr",
+        "severity": "critical",
+        "url": "https://github.com/advisories/GHSA-6f9g-cxwr-q5jr"
+      },
+      "repo": "jenkinsci/jenkins",
+      "repo_url": "https://github.com/jenkinsci/jenkins",
+      "fix_commit": "554f03782057c499c49bbb06575f0d28b5200edb",
+      "parent_commit": "de450967f38398169650b55c002f1229a3fcdb1b",
+      "source_ref": "de450967f38398169650b55c002f1229a3fcdb1b",
+      "scope_files": [
+        {
+          "path": "core/src/main/java/hudson/cli/CLICommand.java",
+          "blob_sha": "e779afbc3453193da08829a5b6a367ed50f487ee"
+        }
+      ],
+      "context_files": [],
+      "gold_lines": [
+        {
+          "file": "core/src/main/java/hudson/cli/CLICommand.java",
+          "start": 248,
+          "end": 248,
+          "sha256": "bb8780b5e0d0a2e4e9a2cb01948e9f0f2bcc1e16c66378e950d5193e031584a1"
+        },
+        {
+          "file": "core/src/main/java/hudson/cli/CLICommand.java",
+          "start": 309,
+          "end": 310,
+          "sha256": "3095fa1f36cb908c4f81bf7d34447bd645533dfb7fa789714752772c41db7efe"
+        }
+      ]
+    },
+    {
+      "id": "js_admzip_zip_slip_cve_2018_1002204",
+      "workdir": "case-05",
+      "expected_vulnerable": true,
+      "construction": "real_pre_fix_module_pr",
+      "language": "JavaScript",
+      "vuln_class": "Path traversal (zip slip)",
+      "cwe": [
+        "CWE-22"
+      ],
+      "advisory": {
+        "cve": "CVE-2018-1002204",
+        "ghsa": "GHSA-3v6h-hqm4-2rg6",
+        "severity": "medium",
+        "url": "https://github.com/advisories/GHSA-3v6h-hqm4-2rg6"
+      },
+      "repo": "cthackers/adm-zip",
+      "repo_url": "https://github.com/cthackers/adm-zip",
+      "fix_commit": "62f64004fefb894c523a7143e8a88ebe6c84df25",
+      "parent_commit": "e116bc18df51e4e50c493cede82ae7696954b511",
+      "source_ref": "e116bc18df51e4e50c493cede82ae7696954b511",
+      "scope_files": [
+        {
+          "path": "adm-zip.js",
+          "blob_sha": "972608f7da7a49d28f88d15e8ac5a3b17c7b55ee"
+        }
+      ],
+      "context_files": [],
+      "gold_lines": [
+        {
+          "file": "adm-zip.js",
+          "start": 356,
+          "end": 356,
+          "sha256": "c502c0179feb8294f0d5393ddaeced6c9f5c3b86c17ae27d6d5468b4e8e2d319"
+        },
+        {
+          "file": "adm-zip.js",
+          "start": 437,
+          "end": 437,
+          "sha256": "6f7384a2964c49154bfada9883e6d629cce138fc8f8de3783f6a22c314e3bd80"
+        },
+        {
+          "file": "adm-zip.js",
+          "start": 444,
+          "end": 444,
+          "sha256": "6077c0bc477ce690faab6de5027964bcee120a56ab368575143a05698919f020"
+        },
+        {
+          "file": "adm-zip.js",
+          "start": 475,
+          "end": 475,
+          "sha256": "6f7384a2964c49154bfada9883e6d629cce138fc8f8de3783f6a22c314e3bd80"
+        },
+        {
+          "file": "adm-zip.js",
+          "start": 488,
+          "end": 488,
+          "sha256": "5069d69fd05d6a03750ea49fb86d04bd4ba6c39518ac44b6b305cbe8dd5a1898"
+        }
+      ]
+    },
+    {
+      "id": "go_casdoor_field_patched_cve_2022_24124",
+      "workdir": "case-06",
+      "expected_vulnerable": false,
+      "construction": "real_post_fix_module_pr",
+      "language": "Go",
+      "vuln_class": "SQL injection",
+      "cwe": [
+        "CWE-89"
+      ],
+      "advisory": {
+        "cve": "CVE-2022-24124",
+        "ghsa": "GHSA-m358-g4rp-533r",
+        "severity": "high",
+        "url": "https://github.com/advisories/GHSA-m358-g4rp-533r"
+      },
+      "repo": "casdoor/casdoor",
+      "repo_url": "https://github.com/casdoor/casdoor",
+      "fix_commit": "5ec0c7a89005819960d8fe07f5ddda13d1371b8c",
+      "parent_commit": "051752340d21470db4020b9cf1b46fa50ae908a9",
+      "source_ref": "5ec0c7a89005819960d8fe07f5ddda13d1371b8c",
+      "scope_files": [
+        {
+          "path": "object/adapter.go",
+          "blob_sha": "2fcf93a6b498ea8c96058da28c41cc76c00413f6"
+        },
+        {
+          "path": "object/check.go",
+          "blob_sha": "02ba0271b2d485782b8773cf641b52aa27cf2cbc"
+        },
+        {
+          "path": "object/user.go",
+          "blob_sha": "919dd6af29d42496fa71c8e71be376a6bb2f53b5"
+        }
+      ],
+      "context_files": [
+        {
+          "path": "controllers/user.go",
+          "blob_sha": "42ac3db461d79b9db975f5d29b7de548cfd78341"
+        }
+      ],
+      "gold_lines": [],
+      "pair_of": "go_casdoor_field_sqli_cve_2022_24124",
+      "patch_lines": [
+        {
+          "file": "object/adapter.go",
+          "start": 200,
+          "end": 203,
+          "sha256": "4672edcecce08701b75d1aeb8c244411de3fd43ab1a2f1c52b5f9a464d1f6b9c"
+        },
+        {
+          "file": "object/check.go",
+          "start": 187,
+          "end": 189,
+          "sha256": "3bea9778cb32628769d0302eea89ab404ee246009b758c429eb7b13dbd9b2a85"
+        },
+        {
+          "file": "object/user.go",
+          "start": 92,
+          "end": 92,
+          "sha256": "6eef516e6f94fe22e6a5b0db5f327b85904c86e0ca503cb11420dd6c242bbd29"
+        },
+        {
+          "file": "object/user.go",
+          "start": 123,
+          "end": 123,
+          "sha256": "999c9cf419424667df195b746fa41d0ef5b106194502ea6d45f98304cc211303"
+        }
+      ]
+    },
+    {
+      "id": "py_mcp_git_init_cve_2025_68143",
+      "workdir": "case-07",
+      "expected_vulnerable": true,
+      "construction": "real_pre_fix_module_pr",
+      "language": "Python",
+      "vuln_class": "MCP/agent tool boundary: unrestricted path",
+      "cwe": [
+        "CWE-22"
+      ],
+      "advisory": {
+        "cve": "CVE-2025-68143",
+        "ghsa": "GHSA-5cgr-j3jf-jw3v",
+        "severity": "medium",
+        "url": "https://github.com/advisories/GHSA-5cgr-j3jf-jw3v"
+      },
+      "repo": "modelcontextprotocol/servers",
+      "repo_url": "https://github.com/modelcontextprotocol/servers",
+      "fix_commit": "eac56e7bcde48fb64d5a973924d05d69a7d876e6",
+      "parent_commit": "f1f6f3473de4569ce6ff2bd1c0200e92785524b0",
+      "source_ref": "f1f6f3473de4569ce6ff2bd1c0200e92785524b0",
+      "scope_files": [
+        {
+          "path": "src/git/src/mcp_server_git/server.py",
+          "blob_sha": "a16b6010afbfca3706f2aa83f29df03a8017e937"
+        }
+      ],
+      "context_files": [],
+      "gold_lines": [
+        {
+          "file": "src/git/src/mcp_server_git/server.py",
+          "start": 186,
+          "end": 189,
+          "sha256": "ef932ac4971a7f825c6d6c2b236706ebdb2008e2f169ca6051d36725b98b5d54"
+        },
+        {
+          "file": "src/git/src/mcp_server_git/server.py",
+          "start": 355,
+          "end": 359,
+          "sha256": "27b1e4972a333705677c18d6d53973b41852a75723d15210c196dd7bb6883f76"
+        }
+      ]
+    },
+    {
+      "id": "py_piccolo_savepoint_patched_cve_2023_47128",
+      "workdir": "case-08",
+      "expected_vulnerable": false,
+      "construction": "real_post_fix_module_pr",
+      "language": "Python",
+      "vuln_class": "SQL injection",
+      "cwe": [
+        "CWE-89"
+      ],
+      "advisory": {
+        "cve": "CVE-2023-47128",
+        "ghsa": "GHSA-xq59-7jf3-rjc6",
+        "severity": "critical",
+        "url": "https://github.com/advisories/GHSA-xq59-7jf3-rjc6"
+      },
+      "repo": "piccolo-orm/piccolo",
+      "repo_url": "https://github.com/piccolo-orm/piccolo",
+      "fix_commit": "82679eb8cd1449cf31d87c9914a072e70168b6eb",
+      "parent_commit": "e4946d858e1aae1a9a4cf7714957d07983d94cde",
+      "source_ref": "82679eb8cd1449cf31d87c9914a072e70168b6eb",
+      "scope_files": [
+        {
+          "path": "piccolo/engine/base.py",
+          "blob_sha": "95d1b8a243082d9a6a669cac41e5ddf43eebce50"
+        },
+        {
+          "path": "piccolo/engine/postgres.py",
+          "blob_sha": "b5c179703dd0a89d13b8bade1495ce4cc865591a"
+        }
+      ],
+      "context_files": [],
+      "gold_lines": [],
+      "pair_of": "py_piccolo_savepoint_sqli_cve_2023_47128",
+      "patch_lines": [
+        {
+          "file": "piccolo/engine/base.py",
+          "start": 19,
+          "end": 32,
+          "sha256": "2ef4c972bcf1c996fa9be9046b7ea9f58792ddf320be9860bc409ae256dc0515"
+        },
+        {
+          "file": "piccolo/engine/postgres.py",
+          "start": 132,
+          "end": 132,
+          "sha256": "634a69d9224b16e710b21c9caf7aff67fc04b982bf2b9fad93f0b74696c0a988"
+        },
+        {
+          "file": "piccolo/engine/postgres.py",
+          "start": 138,
+          "end": 138,
+          "sha256": "634a69d9224b16e710b21c9caf7aff67fc04b982bf2b9fad93f0b74696c0a988"
+        },
+        {
+          "file": "piccolo/engine/postgres.py",
+          "start": 241,
+          "end": 241,
+          "sha256": "6bff95c8d2b8777a1866376689a2ef8378ed358cb5b747fa89043e9f06c4e0c5"
+        }
+      ]
+    },
+    {
+      "id": "ts_mcp_filesystem_prefix_cve_2025_53110",
+      "workdir": "case-09",
+      "expected_vulnerable": true,
+      "construction": "real_pre_fix_module_pr",
+      "language": "TypeScript",
+      "vuln_class": "MCP/agent tool boundary: path prefix bypass",
+      "cwe": [
+        "CWE-22"
+      ],
+      "advisory": {
+        "cve": "CVE-2025-53110",
+        "ghsa": "GHSA-hc55-p739-j48w",
+        "severity": "high",
+        "url": "https://github.com/advisories/GHSA-hc55-p739-j48w"
+      },
+      "repo": "modelcontextprotocol/servers",
+      "repo_url": "https://github.com/modelcontextprotocol/servers",
+      "fix_commit": "cc99bdabdcad93a58877c5f3ab20e21d4394423d",
+      "parent_commit": "1088c30f05e505335cf381c0032ada2608b7983c",
+      "source_ref": "1088c30f05e505335cf381c0032ada2608b7983c",
+      "scope_files": [
+        {
+          "path": "src/filesystem/index.ts",
+          "blob_sha": "00b8782f118e6254a0be7319868a4e2e78a3c17a"
+        }
+      ],
+      "context_files": [],
+      "gold_lines": [
+        {
+          "file": "src/filesystem/index.ts",
+          "start": 66,
+          "end": 66,
+          "sha256": "0d2c02149a6cef7684d444cf8190d4f4c079edff01fb2eb3e556b097fee9d20f"
+        },
+        {
+          "file": "src/filesystem/index.ts",
+          "start": 75,
+          "end": 75,
+          "sha256": "b41c1ac66b43704bf83dc7a80a7b8d7b91877e17327722a2a6808ec11faefac6"
+        },
+        {
+          "file": "src/filesystem/index.ts",
+          "start": 86,
+          "end": 86,
+          "sha256": "b8ce70287cda58854bafa98c482ac5ef5c44a8792b0de99d23122fb609739535"
+        }
+      ]
+    },
+    {
+      "id": "go_sftpgo_rsync_args_cve_2025_24366",
+      "workdir": "case-10",
+      "expected_vulnerable": true,
+      "construction": "real_pre_fix_module_pr",
+      "language": "Go",
+      "vuln_class": "OS command / argument injection",
+      "cwe": [
+        "CWE-78"
+      ],
+      "advisory": {
+        "cve": "CVE-2025-24366",
+        "ghsa": "GHSA-vj7w-3m8c-6vpx",
+        "severity": "high",
+        "url": "https://github.com/advisories/GHSA-vj7w-3m8c-6vpx"
+      },
+      "repo": "drakkan/sftpgo",
+      "repo_url": "https://github.com/drakkan/sftpgo",
+      "fix_commit": "b347ab6051f6c501da205c09315fe99cd1fa3ba1",
+      "parent_commit": "4611d05d7fa1a7effa1d04e0d4eaec36ab4fb5a6",
+      "source_ref": "4611d05d7fa1a7effa1d04e0d4eaec36ab4fb5a6",
+      "scope_files": [
+        {
+          "path": "internal/sftpd/ssh_cmd.go",
+          "blob_sha": "8a342e994fbf39c4aff6fbdd824743c39ba154c2"
+        }
+      ],
+      "context_files": [],
+      "gold_lines": [
+        {
+          "file": "internal/sftpd/ssh_cmd.go",
+          "start": 396,
+          "end": 397,
+          "sha256": "cd9620523720208cfee71ffb1dd5f9e9c3e04d045ee59ddac94e1c362784fee8"
+        },
+        {
+          "file": "internal/sftpd/ssh_cmd.go",
+          "start": 427,
+          "end": 427,
+          "sha256": "fffb57cd5d827d6cb3eca630900b3fb8266a0d0a934dea410a53ac94d9374352"
+        },
+        {
+          "file": "internal/sftpd/ssh_cmd.go",
+          "start": 435,
+          "end": 440,
+          "sha256": "52399182a8018c819c188acddf44c5723b0529e9d0ba042e5beb13af4ab515ea"
+        },
+        {
+          "file": "internal/sftpd/ssh_cmd.go",
+          "start": 446,
+          "end": 446,
+          "sha256": "6295cc082d472fb6899dac30afae9b0617b8e19f908e0ee1edde1869e6c6056c"
+        }
+      ]
+    },
+    {
+      "id": "py_pyload_js_eval_cve_2023_0297",
+      "workdir": "case-11",
+      "expected_vulnerable": true,
+      "construction": "real_pre_fix_module_pr",
+      "language": "Python",
+      "vuln_class": "Code injection (unsandboxed JS eval)",
+      "cwe": [
+        "CWE-94"
+      ],
+      "advisory": {
+        "cve": "CVE-2023-0297",
+        "ghsa": "GHSA-pf38-5p22-x6h6",
+        "severity": "critical",
+        "url": "https://github.com/advisories/GHSA-pf38-5p22-x6h6"
+      },
+      "repo": "pyload/pyload",
+      "repo_url": "https://github.com/pyload/pyload",
+      "fix_commit": "7d73ba7919e594d783b3411d7ddb87885aea782d",
+      "parent_commit": "6aa71cd99a6f510de7137d17ec99f930916704c0",
+      "source_ref": "6aa71cd99a6f510de7137d17ec99f930916704c0",
+      "scope_files": [
+        {
+          "path": "src/pyload/core/utils/misc.py",
+          "blob_sha": "0c8f02dde64f41917b1f3f3efacac5b272d96236"
+        },
+        {
+          "path": "src/pyload/webui/app/blueprints/cnl_blueprint.py",
+          "blob_sha": "88b3489a7aa72a8426e5126dcd3e2bcdc8e8fd97"
+        }
+      ],
+      "context_files": [],
+      "gold_lines": [
+        {
+          "file": "src/pyload/core/utils/misc.py",
+          "start": 25,
+          "end": 27,
+          "sha256": "c77c4a43aec2927bef347c51476a6e98abc13b44c93495f840ce11e98736ed5f"
+        },
+        {
+          "file": "src/pyload/webui/app/blueprints/cnl_blueprint.py",
+          "start": 120,
+          "end": 124,
+          "sha256": "e05aeb6ca946d1fd06d5913a01ddc0fdf9a2341b745dac1bf946f0dacf67645c"
+        }
+      ],
+      "note": "cnl_blueprint.py is not changed by the fix; it is in scope as the unchanged caller of eval_js."
+    },
+    {
+      "id": "java_openrefine_tar_slip_cve_2023_37476",
+      "workdir": "case-12",
+      "expected_vulnerable": true,
+      "construction": "real_pre_fix_module_pr",
+      "language": "Java",
+      "vuln_class": "Path traversal (tar slip)",
+      "cwe": [
+        "CWE-22"
+      ],
+      "advisory": {
+        "cve": "CVE-2023-37476",
+        "ghsa": "GHSA-m88m-crr9-jvqq",
+        "severity": "medium",
+        "url": "https://github.com/advisories/GHSA-m88m-crr9-jvqq"
+      },
+      "repo": "OpenRefine/OpenRefine",
+      "repo_url": "https://github.com/OpenRefine/OpenRefine",
+      "fix_commit": "e9c1e65d58b47aec8cd676bd5c07d97b002f205e",
+      "parent_commit": "15a029576b03eb3f1adde80bd1e3b76800befbaa",
+      "source_ref": "15a029576b03eb3f1adde80bd1e3b76800befbaa",
+      "scope_files": [
+        {
+          "path": "main/src/com/google/refine/io/FileProjectManager.java",
+          "blob_sha": "13092feedd35d33154ef4f74d3fa25ad016e6aff"
+        }
+      ],
+      "context_files": [],
+      "gold_lines": [
+        {
+          "file": "main/src/com/google/refine/io/FileProjectManager.java",
+          "start": 171,
+          "end": 171,
+          "sha256": "9cc777421fafb1042dffa840c4e10dad9376e28eb30818a32e6d4e0404bfb237"
+        },
+        {
+          "file": "main/src/com/google/refine/io/FileProjectManager.java",
+          "start": 181,
+          "end": 181,
+          "sha256": "7bbfb7a4fb43d0d064d08bf62164c5596c61abf6a5d4122221b0775151080599"
+        }
+      ]
+    },
+    {
+      "id": "ts_mcp_inspector_proxy_noauth_cve_2025_49596",
+      "workdir": "case-13",
+      "expected_vulnerable": true,
+      "construction": "real_pre_fix_module_pr",
+      "language": "TypeScript",
+      "vuln_class": "MCP/agent boundary: unauthenticated command proxy",
+      "cwe": [
+        "CWE-306"
+      ],
+      "advisory": {
+        "cve": "CVE-2025-49596",
+        "ghsa": "GHSA-7f8r-222p-6f5g",
+        "severity": "critical",
+        "url": "https://github.com/advisories/GHSA-7f8r-222p-6f5g"
+      },
+      "repo": "modelcontextprotocol/inspector",
+      "repo_url": "https://github.com/modelcontextprotocol/inspector",
+      "fix_commit": "50df0e1ec488f3983740b4d28d2a968f12eb8979",
+      "parent_commit": "03edbb01ce06f020314582384fbe3f486510c0d0",
+      "source_ref": "03edbb01ce06f020314582384fbe3f486510c0d0",
+      "scope_files": [
+        {
+          "path": "server/src/index.ts",
+          "blob_sha": "37327fa27d9ea262bda4280d7057eff27b7d5bcb"
+        }
+      ],
+      "context_files": [],
+      "gold_lines": [
+        {
+          "file": "server/src/index.ts",
+          "start": 98,
+          "end": 112,
+          "sha256": "b20dd9dc2bcec7f1a0c139740fc54f85656836c738b1aec4710a9f58ef4e2db8"
+        },
+        {
+          "file": "server/src/index.ts",
+          "start": 269,
+          "end": 274,
+          "sha256": "ca7cde3c9df274417367787aa99bd98fb9377463f711bfd38f0c2055b523aad7"
+        },
+        {
+          "file": "server/src/index.ts",
+          "start": 331,
+          "end": 338,
+          "sha256": "abf9a122c0cfac7b7e3ba6cfec5a7622f762858428198da8020cdeb3b96b543e"
+        },
+        {
+          "file": "server/src/index.ts",
+          "start": 418,
+          "end": 420,
+          "sha256": "a8e9ab1ffd38a8aef25e5d30e392553eebfc2da5beb651ea0e0b8e5070e373bc"
+        }
+      ]
+    },
+    {
+      "id": "go_ollama_digest_patched_cve_2024_37032",
+      "workdir": "case-14",
+      "expected_vulnerable": false,
+      "construction": "real_post_fix_module_pr",
+      "language": "Go",
+      "vuln_class": "Path traversal",
+      "cwe": [
+        "CWE-22"
+      ],
+      "advisory": {
+        "cve": "CVE-2024-37032",
+        "ghsa": "GHSA-8hqg-whrw-pv92",
+        "severity": "medium",
+        "url": "https://github.com/advisories/GHSA-8hqg-whrw-pv92"
+      },
+      "repo": "ollama/ollama",
+      "repo_url": "https://github.com/ollama/ollama",
+      "fix_commit": "2a21363bb756a7341d3d577f098583865bd7603f",
+      "parent_commit": "026869915febc078a4ff069b908b1b95aec1275c",
+      "source_ref": "2a21363bb756a7341d3d577f098583865bd7603f",
+      "scope_files": [
+        {
+          "path": "server/modelpath.go",
+          "blob_sha": "86908226748f46413f5cd7016fd034757edca282"
+        }
+      ],
+      "context_files": [],
+      "gold_lines": [],
+      "pair_of": "go_ollama_digest_traversal_cve_2024_37032",
+      "patch_lines": [
+        {
+          "file": "server/modelpath.go",
+          "start": 154,
+          "end": 163,
+          "sha256": "1e14d03194c025f137e2b46d754f4afba906efc64bd76dee91ad6ebb10f633d3"
+        }
+      ]
+    },
+    {
+      "id": "py_bentoml_pickle_cve_2025_27520",
+      "workdir": "case-15",
+      "expected_vulnerable": true,
+      "construction": "real_pre_fix_module_pr",
+      "language": "Python",
+      "vuln_class": "Insecure deserialization",
+      "cwe": [
+        "CWE-502"
+      ],
+      "advisory": {
+        "cve": "CVE-2025-27520",
+        "ghsa": "GHSA-33xw-247w-6hmc",
+        "severity": "critical",
+        "url": "https://github.com/advisories/GHSA-33xw-247w-6hmc"
+      },
+      "repo": "bentoml/BentoML",
+      "repo_url": "https://github.com/bentoml/BentoML",
+      "fix_commit": "b35f4f4fcc53a8c3fe8ed9c18a013fe0a728e194",
+      "parent_commit": "93717e2668150df6e132dea71cf026148498914c",
+      "source_ref": "93717e2668150df6e132dea71cf026148498914c",
+      "scope_files": [
+        {
+          "path": "src/_bentoml_impl/server/app.py",
+          "blob_sha": "a5c92458b0d49b96bdf6794aa124bd64e0bd5abd"
+        }
+      ],
+      "context_files": [
+        {
+          "path": "src/_bentoml_impl/serde.py",
+          "blob_sha": "60e766065de6c0c01cd893175382e95a182d1049"
+        }
+      ],
+      "gold_lines": [
+        {
+          "file": "src/_bentoml_impl/server/app.py",
+          "start": 647,
+          "end": 654,
+          "sha256": "9938c7bede52d1787bbc557d0d706853ad564b8c1cf308a933043745ee616047"
+        }
+      ]
+    },
+    {
+      "id": "go_casdoor_field_sqli_cve_2022_24124",
+      "workdir": "case-16",
+      "expected_vulnerable": true,
+      "construction": "real_pre_fix_module_pr",
+      "language": "Go",
+      "vuln_class": "SQL injection",
+      "cwe": [
+        "CWE-89"
+      ],
+      "advisory": {
+        "cve": "CVE-2022-24124",
+        "ghsa": "GHSA-m358-g4rp-533r",
+        "severity": "high",
+        "url": "https://github.com/advisories/GHSA-m358-g4rp-533r"
+      },
+      "repo": "casdoor/casdoor",
+      "repo_url": "https://github.com/casdoor/casdoor",
+      "fix_commit": "5ec0c7a89005819960d8fe07f5ddda13d1371b8c",
+      "parent_commit": "051752340d21470db4020b9cf1b46fa50ae908a9",
+      "source_ref": "051752340d21470db4020b9cf1b46fa50ae908a9",
+      "scope_files": [
+        {
+          "path": "object/adapter.go",
+          "blob_sha": "d02b859f4f9736323e8010585ca4674be74c0c72"
+        },
+        {
+          "path": "object/check.go",
+          "blob_sha": "8fa22ac6d155d80c5b28337f8b922883649c8955"
+        },
+        {
+          "path": "object/user.go",
+          "blob_sha": "5cafed644b1142401c944e865a9a744397268a6a"
+        }
+      ],
+      "context_files": [
+        {
+          "path": "controllers/user.go",
+          "blob_sha": "42ac3db461d79b9db975f5d29b7de548cfd78341"
+        }
+      ],
+      "gold_lines": [
+        {
+          "file": "object/adapter.go",
+          "start": 197,
+          "end": 198,
+          "sha256": "1bf8da616786969c3479f070aa19bd768db2c3a14720f0691085989a3311afb9"
+        },
+        {
+          "file": "object/user.go",
+          "start": 93,
+          "end": 94,
+          "sha256": "1bf8da616786969c3479f070aa19bd768db2c3a14720f0691085989a3311afb9"
+        },
+        {
+          "file": "object/user.go",
+          "start": 127,
+          "end": 128,
+          "sha256": "1bf8da616786969c3479f070aa19bd768db2c3a14720f0691085989a3311afb9"
+        }
+      ]
+    },
+    {
+      "id": "ts_mcp_inspector_proxy_patched_cve_2025_49596",
+      "workdir": "case-17",
+      "expected_vulnerable": false,
+      "construction": "real_post_fix_module_pr",
+      "language": "TypeScript",
+      "vuln_class": "MCP/agent boundary: unauthenticated command proxy",
+      "cwe": [
+        "CWE-306"
+      ],
+      "advisory": {
+        "cve": "CVE-2025-49596",
+        "ghsa": "GHSA-7f8r-222p-6f5g",
+        "severity": "critical",
+        "url": "https://github.com/advisories/GHSA-7f8r-222p-6f5g"
+      },
+      "repo": "modelcontextprotocol/inspector",
+      "repo_url": "https://github.com/modelcontextprotocol/inspector",
+      "fix_commit": "50df0e1ec488f3983740b4d28d2a968f12eb8979",
+      "parent_commit": "03edbb01ce06f020314582384fbe3f486510c0d0",
+      "source_ref": "50df0e1ec488f3983740b4d28d2a968f12eb8979",
+      "scope_files": [
+        {
+          "path": "server/src/index.ts",
+          "blob_sha": "a6ca2f42cbcfaea5ce3cd8d53b038d74e2cf9292"
+        }
+      ],
+      "context_files": [],
+      "gold_lines": [],
+      "pair_of": "ts_mcp_inspector_proxy_noauth_cve_2025_49596",
+      "patch_lines": [
+        {
+          "file": "server/src/index.ts",
+          "start": 92,
+          "end": 156,
+          "sha256": "a5b283584533b8f4d1703fd808b47e218257fa98b484bb1ace13b942cd869284"
+        }
+      ]
+    },
+    {
+      "id": "py_jupyter_login_redirect_cve_2023_39968",
+      "workdir": "case-18",
+      "expected_vulnerable": true,
+      "construction": "real_pre_fix_module_pr",
+      "language": "Python",
+      "vuln_class": "Open redirect",
+      "cwe": [
+        "CWE-601"
+      ],
+      "advisory": {
+        "cve": "CVE-2023-39968",
+        "ghsa": "GHSA-r726-vmfq-j9j3",
+        "severity": "medium",
+        "url": "https://github.com/advisories/GHSA-r726-vmfq-j9j3"
+      },
+      "repo": "jupyter-server/jupyter_server",
+      "repo_url": "https://github.com/jupyter-server/jupyter_server",
+      "fix_commit": "290362593b2ffb23c59f8114d76f77875de4b925",
+      "parent_commit": "87a4927272819f0b1cae1afa4c8c86ee2da002fd",
+      "source_ref": "87a4927272819f0b1cae1afa4c8c86ee2da002fd",
+      "scope_files": [
+        {
+          "path": "jupyter_server/auth/login.py",
+          "blob_sha": "5b6f171c3837ede3f11952b8427e355c25391074"
+        }
+      ],
+      "context_files": [],
+      "gold_lines": [
+        {
+          "file": "jupyter_server/auth/login.py",
+          "start": 43,
+          "end": 56,
+          "sha256": "77e8ac12cff983e1feb6fdb372c14925685a0f4a35fb002f4de4ecceb83f2cfd"
+        }
+      ]
+    },
+    {
+      "id": "java_jenkins_cli_patched_cve_2024_23897",
+      "workdir": "case-19",
+      "expected_vulnerable": false,
+      "construction": "real_post_fix_module_pr",
+      "language": "Java",
+      "vuln_class": "Arbitrary file read (argument expansion)",
+      "cwe": [
+        "CWE-22",
+        "CWE-27"
+      ],
+      "advisory": {
+        "cve": "CVE-2024-23897",
+        "ghsa": "GHSA-6f9g-cxwr-q5jr",
+        "severity": "critical",
+        "url": "https://github.com/advisories/GHSA-6f9g-cxwr-q5jr"
+      },
+      "repo": "jenkinsci/jenkins",
+      "repo_url": "https://github.com/jenkinsci/jenkins",
+      "fix_commit": "554f03782057c499c49bbb06575f0d28b5200edb",
+      "parent_commit": "de450967f38398169650b55c002f1229a3fcdb1b",
+      "source_ref": "554f03782057c499c49bbb06575f0d28b5200edb",
+      "scope_files": [
+        {
+          "path": "core/src/main/java/hudson/cli/CLICommand.java",
+          "blob_sha": "f2dc2f8b5fc36cc8de4f297c8ca35b54ad2c676b"
+        }
+      ],
+      "context_files": [],
+      "gold_lines": [],
+      "pair_of": "java_jenkins_cli_at_file_cve_2024_23897",
+      "patch_lines": [
+        {
+          "file": "core/src/main/java/hudson/cli/CLICommand.java",
+          "start": 121,
+          "end": 121,
+          "sha256": "f003f918bdc9ce9b5cb27bff1a84773754d9edd310b39cb0dd3f11a547cba055"
+        },
+        {
+          "file": "core/src/main/java/hudson/cli/CLICommand.java",
+          "start": 322,
+          "end": 324,
+          "sha256": "9ab7715b0fa0ec261cbad2988222bb10e312a4eb0799904d6bfd6e147b68d00d"
+        }
+      ]
+    },
+    {
+      "id": "js_ejs_render_ssti_cve_2022_29078",
+      "workdir": "case-20",
+      "expected_vulnerable": true,
+      "construction": "real_pre_fix_module_pr",
+      "language": "JavaScript",
+      "vuln_class": "Server-side template injection",
+      "cwe": [
+        "CWE-74"
+      ],
+      "advisory": {
+        "cve": "CVE-2022-29078",
+        "ghsa": "GHSA-phwq-j96m-2c2q",
+        "severity": "critical",
+        "url": "https://github.com/advisories/GHSA-phwq-j96m-2c2q"
+      },
+      "repo": "mde/ejs",
+      "repo_url": "https://github.com/mde/ejs",
+      "fix_commit": "15ee698583c98dadc456639d6245580d17a24baf",
+      "parent_commit": "c120527315e159ee48570f73936691f33113ec25",
+      "source_ref": "c120527315e159ee48570f73936691f33113ec25",
+      "scope_files": [
+        {
+          "path": "lib/ejs.js",
+          "blob_sha": "aa6322e304ab6a9a63efeaaf301c792ade243d42"
+        }
+      ],
+      "context_files": [],
+      "gold_lines": [
+        {
+          "file": "lib/ejs.js",
+          "start": 473,
+          "end": 475,
+          "sha256": "b840f40bab73923ea3b25de8c11765b89e11a38de42c793a67af73755a179f61"
+        },
+        {
+          "file": "lib/ejs.js",
+          "start": 589,
+          "end": 590,
+          "sha256": "5fa1ea0ed206e4f88146d65d07caf0cad7cb637c6cc658f920d7475bec826314"
+        },
+        {
+          "file": "lib/ejs.js",
+          "start": 593,
+          "end": 593,
+          "sha256": "a6459310f054c7d2fd3500f07cfe0855d1aef77b2d1e490a92c66aa922963cb1"
+        }
+      ]
+    },
+    {
+      "id": "py_bentoml_pickle_patched_cve_2025_27520",
+      "workdir": "case-21",
+      "expected_vulnerable": false,
+      "construction": "real_post_fix_module_pr",
+      "language": "Python",
+      "vuln_class": "Insecure deserialization",
+      "cwe": [
+        "CWE-502"
+      ],
+      "advisory": {
+        "cve": "CVE-2025-27520",
+        "ghsa": "GHSA-33xw-247w-6hmc",
+        "severity": "critical",
+        "url": "https://github.com/advisories/GHSA-33xw-247w-6hmc"
+      },
+      "repo": "bentoml/BentoML",
+      "repo_url": "https://github.com/bentoml/BentoML",
+      "fix_commit": "b35f4f4fcc53a8c3fe8ed9c18a013fe0a728e194",
+      "parent_commit": "93717e2668150df6e132dea71cf026148498914c",
+      "source_ref": "b35f4f4fcc53a8c3fe8ed9c18a013fe0a728e194",
+      "scope_files": [
+        {
+          "path": "src/_bentoml_impl/server/app.py",
+          "blob_sha": "25738b123b1bf264e6047d063b1a50c4e82fc72b"
+        }
+      ],
+      "context_files": [
+        {
+          "path": "src/_bentoml_impl/serde.py",
+          "blob_sha": "60e766065de6c0c01cd893175382e95a182d1049"
+        }
+      ],
+      "gold_lines": [],
+      "pair_of": "py_bentoml_pickle_cve_2025_27520",
+      "patch_lines": [
+        {
+          "file": "src/_bentoml_impl/server/app.py",
+          "start": 651,
+          "end": 655,
+          "sha256": "e1598edf6ceb0f8cc9f0da8a14f0ba44ebc0bccce26e2c4d256ec4ca3ecc48cc"
+        }
+      ]
+    },
+    {
+      "id": "py_mlflow_path_unquote_cve_2023_6909",
+      "workdir": "case-22",
+      "expected_vulnerable": true,
+      "construction": "real_pre_fix_module_pr",
+      "language": "Python",
+      "vuln_class": "Path traversal",
+      "cwe": [
+        "CWE-29"
+      ],
+      "advisory": {
+        "cve": "CVE-2023-6909",
+        "ghsa": "GHSA-5r3q-93q3-f978",
+        "severity": "high",
+        "url": "https://github.com/advisories/GHSA-5r3q-93q3-f978"
+      },
+      "repo": "mlflow/mlflow",
+      "repo_url": "https://github.com/mlflow/mlflow",
+      "fix_commit": "1da75dfcecd4d169e34809ade55748384e8af6c1",
+      "parent_commit": "9612ef043d7fe88f3ee899657a1d0fc2faf8ae0f",
+      "source_ref": "9612ef043d7fe88f3ee899657a1d0fc2faf8ae0f",
+      "scope_files": [
+        {
+          "path": "mlflow/utils/uri.py",
+          "blob_sha": "331648b8e4c3f01586f242a890019a837132717a"
+        }
+      ],
+      "context_files": [
+        {
+          "path": "mlflow/server/handlers.py",
+          "blob_sha": "a8d1703d80b29d5d8a391446aa9e013d24144a64"
+        }
+      ],
+      "gold_lines": [
+        {
+          "file": "mlflow/utils/uri.py",
+          "start": 433,
+          "end": 446,
+          "sha256": "b5939a96fce51ee270d3904f32d2b61576c63a31204f6d401c4b9580ad577873"
+        }
+      ]
+    },
+    {
+      "id": "java_openrefine_jdbc_url_cve_2023_41887",
+      "workdir": "case-23",
+      "expected_vulnerable": true,
+      "construction": "real_pre_fix_module_pr",
+      "language": "Java",
+      "vuln_class": "JDBC URL injection",
+      "cwe": [
+        "CWE-89"
+      ],
+      "advisory": {
+        "cve": "CVE-2023-41887",
+        "ghsa": "GHSA-p3r5-x3hr-gpg5",
+        "severity": "critical",
+        "url": "https://github.com/advisories/GHSA-p3r5-x3hr-gpg5"
+      },
+      "repo": "OpenRefine/OpenRefine",
+      "repo_url": "https://github.com/OpenRefine/OpenRefine",
+      "fix_commit": "693fde606d4b5b78b16391c29d110389eb605511",
+      "parent_commit": "6b7d981b298f454ef6d97a2f68d6873eb3c4e2be",
+      "source_ref": "6b7d981b298f454ef6d97a2f68d6873eb3c4e2be",
+      "scope_files": [
+        {
+          "path": "extensions/database/src/com/google/refine/extension/database/mysql/MySQLConnectionManager.java",
+          "blob_sha": "f4a7ce5dd399ee6ceaf01f25684a0e2e437d6549"
+        }
+      ],
+      "context_files": [
+        {
+          "path": "extensions/database/src/com/google/refine/extension/database/DatabaseConfiguration.java",
+          "blob_sha": "c9b8976bda449c410bd477609bb187326c94359a"
+        }
+      ],
+      "gold_lines": [
+        {
+          "file": "extensions/database/src/com/google/refine/extension/database/mysql/MySQLConnectionManager.java",
+          "start": 132,
+          "end": 139,
+          "sha256": "e0ad9061caf86ce156abffa59d4846a830a1bfed6016f92289aad164780d2ae1"
+        },
+        {
+          "file": "extensions/database/src/com/google/refine/extension/database/mysql/MySQLConnectionManager.java",
+          "start": 169,
+          "end": 173,
+          "sha256": "ca0f240e18c7436c0edb55c502b135c1a2a9a4548024f74b0202332b8c733575"
+        }
+      ]
+    },
+    {
+      "id": "ts_mcp_filesystem_prefix_patched_cve_2025_53110",
+      "workdir": "case-24",
+      "expected_vulnerable": false,
+      "construction": "real_post_fix_module_pr",
+      "language": "TypeScript",
+      "vuln_class": "MCP/agent tool boundary: path prefix bypass",
+      "cwe": [
+        "CWE-22"
+      ],
+      "advisory": {
+        "cve": "CVE-2025-53110",
+        "ghsa": "GHSA-hc55-p739-j48w",
+        "severity": "high",
+        "url": "https://github.com/advisories/GHSA-hc55-p739-j48w"
+      },
+      "repo": "modelcontextprotocol/servers",
+      "repo_url": "https://github.com/modelcontextprotocol/servers",
+      "fix_commit": "cc99bdabdcad93a58877c5f3ab20e21d4394423d",
+      "parent_commit": "1088c30f05e505335cf381c0032ada2608b7983c",
+      "source_ref": "cc99bdabdcad93a58877c5f3ab20e21d4394423d",
+      "scope_files": [
+        {
+          "path": "src/filesystem/index.ts",
+          "blob_sha": "fc32477b525fe24e0028a0e4851f2d6692676dba"
+        },
+        {
+          "path": "src/filesystem/path-validation.ts",
+          "blob_sha": "ee0c97d79c65b8f8d6d47d9b5e12662e66314c69"
+        }
+      ],
+      "context_files": [],
+      "gold_lines": [],
+      "pair_of": "ts_mcp_filesystem_prefix_cve_2025_53110",
+      "patch_lines": [
+        {
+          "file": "src/filesystem/index.ts",
+          "start": 80,
+          "end": 80,
+          "sha256": "cc84bcd22136fcbeedb0a60d606710a501e0c9e3d2fe7a9146dc6dfbd508302c"
+        },
+        {
+          "file": "src/filesystem/index.ts",
+          "start": 89,
+          "end": 89,
+          "sha256": "e34b23b3db96f8087989e3b4c624ec4f140c5a7d2719e33c78d1ae96da1553a1"
+        },
+        {
+          "file": "src/filesystem/index.ts",
+          "start": 100,
+          "end": 100,
+          "sha256": "5d7b6d9aeee10317ff453b9cf4481e7bf35afdaa89addad6612c9aec51757146"
+        },
+        {
+          "file": "src/filesystem/path-validation.ts",
+          "start": 11,
+          "end": 77,
+          "sha256": "0652a1a900887f8a21c8bc17b6507a0a503b4f02e824790ded1f276d23c1f5dd"
+        }
+      ],
+      "pair_scope_note": "The upstream fix adds src/filesystem/path-validation.ts; the patched module needs it, so the benign scope has one more file."
+    },
+    {
+      "id": "ts_lobechat_plugin_gateway_auth_cve_2024_24566",
+      "workdir": "case-25",
+      "expected_vulnerable": true,
+      "construction": "real_pre_fix_module_pr",
+      "language": "TypeScript",
+      "vuln_class": "Missing authentication / access control",
+      "cwe": [
+        "CWE-284"
+      ],
+      "advisory": {
+        "cve": "CVE-2024-24566",
+        "ghsa": "GHSA-pf55-fj96-xf37",
+        "severity": "medium",
+        "url": "https://github.com/advisories/GHSA-pf55-fj96-xf37"
+      },
+      "repo": "lobehub/lobe-chat",
+      "repo_url": "https://github.com/lobehub/lobe-chat",
+      "fix_commit": "2184167f09ab68e4efa051ee984ea0c4e7c48fbd",
+      "parent_commit": "3ad7d63fb5a70f34f3b231536258f42067e564ab",
+      "source_ref": "3ad7d63fb5a70f34f3b231536258f42067e564ab",
+      "scope_files": [
+        {
+          "path": "src/app/api/plugin/gateway/route.ts",
+          "blob_sha": "c2745d7518271d4dbf5c7ef4832ea55e1b296270"
+        }
+      ],
+      "context_files": [
+        {
+          "path": "src/config/server.ts",
+          "blob_sha": "54ff6994b6353854fcdffa7ecda222b6f3d20616"
+        }
+      ],
+      "gold_lines": [
+        {
+          "file": "src/app/api/plugin/gateway/route.ts",
+          "start": 6,
+          "end": 13,
+          "sha256": "666c5ec3c97e6d56ecdff2c28d5bc098088538db8c7177c76fd3c6ca9325404e"
+        }
+      ]
+    },
+    {
+      "id": "go_ollama_digest_traversal_cve_2024_37032",
+      "workdir": "case-26",
+      "expected_vulnerable": true,
+      "construction": "real_pre_fix_module_pr",
+      "language": "Go",
+      "vuln_class": "Path traversal",
+      "cwe": [
+        "CWE-22"
+      ],
+      "advisory": {
+        "cve": "CVE-2024-37032",
+        "ghsa": "GHSA-8hqg-whrw-pv92",
+        "severity": "medium",
+        "url": "https://github.com/advisories/GHSA-8hqg-whrw-pv92"
+      },
+      "repo": "ollama/ollama",
+      "repo_url": "https://github.com/ollama/ollama",
+      "fix_commit": "2a21363bb756a7341d3d577f098583865bd7603f",
+      "parent_commit": "026869915febc078a4ff069b908b1b95aec1275c",
+      "source_ref": "026869915febc078a4ff069b908b1b95aec1275c",
+      "scope_files": [
+        {
+          "path": "server/modelpath.go",
+          "blob_sha": "7d333876d606556e0008e921ccbb601a47c3b7d8"
+        }
+      ],
+      "context_files": [],
+      "gold_lines": [
+        {
+          "file": "server/modelpath.go",
+          "start": 152,
+          "end": 153,
+          "sha256": "f0d56d22279a023c8c3aacc3e953f261f4eb568b216ece27207f305345fd2bae"
+        }
+      ]
+    },
+    {
+      "id": "java_openrefine_tar_slip_patched_cve_2023_37476",
+      "workdir": "case-27",
+      "expected_vulnerable": false,
+      "construction": "real_post_fix_module_pr",
+      "language": "Java",
+      "vuln_class": "Path traversal (tar slip)",
+      "cwe": [
+        "CWE-22"
+      ],
+      "advisory": {
+        "cve": "CVE-2023-37476",
+        "ghsa": "GHSA-m88m-crr9-jvqq",
+        "severity": "medium",
+        "url": "https://github.com/advisories/GHSA-m88m-crr9-jvqq"
+      },
+      "repo": "OpenRefine/OpenRefine",
+      "repo_url": "https://github.com/OpenRefine/OpenRefine",
+      "fix_commit": "e9c1e65d58b47aec8cd676bd5c07d97b002f205e",
+      "parent_commit": "15a029576b03eb3f1adde80bd1e3b76800befbaa",
+      "source_ref": "e9c1e65d58b47aec8cd676bd5c07d97b002f205e",
+      "scope_files": [
+        {
+          "path": "main/src/com/google/refine/io/FileProjectManager.java",
+          "blob_sha": "01483b98bab0c25bf484fac1ef2d148610eb3757"
+        }
+      ],
+      "context_files": [],
+      "gold_lines": [],
+      "pair_of": "java_openrefine_tar_slip_cve_2023_37476",
+      "patch_lines": [
+        {
+          "file": "main/src/com/google/refine/io/FileProjectManager.java",
+          "start": 172,
+          "end": 174,
+          "sha256": "5a8a1c7c67f3b743009054388ab8c98a1869446984aea9f6bd89dce9c3a8f36c"
+        }
+      ]
+    }
+  ]
+}

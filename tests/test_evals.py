@@ -656,7 +656,13 @@ class CliPreflightTests(unittest.TestCase):
 
     def test_26_argument_and_manifest_errors(self) -> None:
         with tempfile.TemporaryDirectory() as t, mock.patch.dict(os.environ, FAKE_ENV):
-            self.assertEqual(_cli([])[0], 2)
+            # No mode selects the default real CVE suite; repositories that are not materialized give exit code 2.
+            code, _, stderr = _cli(["--real-work-dir", str(Path(t) / "none")], runner=lambda r, b, c: self.fail("runner must not start"))
+            self.assertEqual(code, 2)
+            self.assertIn("fetch_real_cves.py", stderr)
+            code, _, stderr = _cli(["--samples", "p1_idor_crossfile"], runner=lambda r, b, c: self.fail("runner must not start"))
+            self.assertEqual(code, 2)
+            self.assertIn("--suite all", stderr)
             self.assertEqual(_cli(["--pr", "o/r#1", "--suite", "all"])[0], 2)
             self.assertEqual(_cli(["--suite", "all", "--base-ref", "abc"])[0], 2)
             self.assertEqual(_cli(["--suite", "all", "--workers", "0"])[0], 2)

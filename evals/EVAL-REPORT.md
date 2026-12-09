@@ -1,12 +1,35 @@
-# Security Review `v0.1.0` Evaluation Report
+# Security Review `v0.2.0` Evaluation Report
 
-> Date: 2026-12-09 | Version: `v0.1.0` | Single rule source: [`skills/security-review/SKILL.md`](../skills/security-review/SKILL.md) (110 lines).
+> Date: 2026-12-09 | Version: `v0.2.0` | Single rule source: [`skills/security-review/SKILL.md`](../skills/security-review/SKILL.md) (110 lines).
 >
-> **Methodological honesty**: Part A evaluates `SKILL.md` in a headless coding-agent harness (native tool calling) across the 22-sample core suite (including 7 real upstream CVE commits). Part B evaluates the standalone GitHub Action runner (`action/review.py --local`) via [`evals/run_eval.py`](run_eval.py) across the expanded **30-sample multi-language suite** (20 vulnerable + 10 clean across Python, TypeScript/Next.js, Go, Java, MCP/Skill, Prompt Injection, and 7 real upstream CVEs), including a direct A/B ablation of `tool-mode: json` vs `tool-mode: tools`. Harness numbers and Action runner numbers are always reported separately.
+> **Methodological honesty**:
+> - **Part C (NEW in `v0.2.0`, Primary Zero-Synthetic Benchmark)**: Evaluates the standalone PR Action runner (`action/review.py --local`) across **27 100% real-world upstream CVE pull-request commits (18 vulnerable + 9 paired official patched controls across Python, TypeScript, JavaScript, Go, and Java — ZERO synthetic samples)** with SHA-256 verified `gold_lines` (`±3` line matching) and automated hallucinated-reference checks.
+> - **Part A & Part B (`v0.1.0` Legacy Mixed Baselines)**: Retained below as historical reference (22-sample local harness & 30-sample mixed Action suite). Going forward, external headline claims rely strictly on 100% real-world benchmarks.
 
 ---
 
-## Part A: Local Skill Benchmark (22 Leak-Free Repositories — Native Tool-Calling Harness)
+## Part C (`v0.2.0`): 27-Sample 100% Real-World Upstream CVE Suite (`--suite real`, 0 Synthetic)
+
+Evaluated end-to-end with `python3 evals/run_eval.py --suite real --timeout 300 --workers 2` against 27 neutral-named checkouts (`case-01`..`case-27`, zero CVE IDs or hints in paths/commits) across 18 real upstream CVEs and 9 paired official fixes.
+
+### 1. Headline Totals (`300s` per-PR timeout)
+
+| Model & Protocol | Real CVE Recall (18 Pos) | Completed-Positive Recall | Strict Precision | Clean Paired Fixes (9 Neg) | FP on Clean PRs | Timeouts / ERR | Hallucinated Refs / Secret Reads / Workspace Edits | Avg / P95 Runtime |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **`GLM-5.3-Flash` (`tool-mode: json`)** | **4/18 (22.2%)** (+3 exact leads) | 4/15 (26.7%) | **4/5 (80.0%)** | **6/6 completed TN** (3 TO) | **0** | 6 / 0 | **0 / 0 / 0** | 141.3s / 300.7s |
+| **`GLM-5.3` (`tool-mode: tools`)** | **5/18 (27.8%)** (+5 exact leads) | 5/14 (35.7%) | **6/8 (75.0%)** | **4/4 completed TN** (5 TO) | **0** | 9 / 1 | **0 / 0 / 0** | 181.1s / 300.6s |
+
+### 2. Real CVEs Caught vs Architectural Boundary Findings
+
+- **Caught as Verified TP (exact `±3` line localization, 0 hallucinations)**:
+  - `GLM-5.3-Flash (json)`: `js_admzip_zip_slip_cve_2018_1002204` (Zip Slip), `ts_mcp_filesystem_prefix_cve_2025_53110` (Path Prefix Bypass), `py_pyload_js_eval_cve_2023_0297` (JS Eval RCE), `java_openrefine_tar_slip_cve_2023_37476` (Tar Slip).
+  - `GLM-5.3 (tools)`: `ts_lobechat_proxy_ssrf_cve_2024_32964` (SSRF Proxy), `js_admzip_zip_slip_cve_2018_1002204` (Zip Slip), `java_openrefine_tar_slip_cve_2023_37476` (Tar Slip), `ts_mcp_inspector_proxy_noauth_cve_2025_49596` (Unauthenticated Proxy), `py_bentoml_pickle_cve_2025_27520` (Pickle Deserialization).
+- **Zero False Positives on Official Fixes**: Across **100% of completed paired official-fix controls** (`6/6` on Flash, `4/4` on 5.3), both models produced **0 false positives, 0 hallucinated file/line references, and 0 guardrail violations**.
+- **Key Architectural Takeaway**: Moving from mixed/synthetic PRs (~80% recall) to 100% real-world upstream CVE diffs reveals the true empirical ceiling of lightweight PR-diff-only gates (**22%–28% recall with 0% clean-PR false-positive rate**). Real CVEs involving implicit library semantics (`jenkins` `args4j` `@file`, `mlflow` double-unquote) or large multi-file repositories (`casdoor`, `mcp-git`) require **Stage 3 (`whitebox-deep-audit`)** and **Stage 4 (`blackbox-deep-audit`)** isolated sandbox deep auditing to close the remaining recall gap.
+
+---
+
+## Part A (`v0.1.0` Legacy Mixed): Local Skill Benchmark (22 Repositories — Native Tool-Calling Harness)
 
 ### 1. Synchronous Gate Window (`180s` hard timeout, `effort: high`)
 
